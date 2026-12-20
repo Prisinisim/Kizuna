@@ -12,11 +12,12 @@ const TEX_SPIRITS = preload("res://assets/spirits.png")
 const TEX_FONT = preload("res://assets/font.png")
 const TEX_TITLE = preload("res://assets/title.png")
 const TEX_BATTLE = preload("res://assets/battle.png")
+const TEX_SAMURAI = preload("res://assets/samurai.png")
 
 const W := 160
 const H := 144
 const T := 16
-const SAVE_PATH := "user://kizuna_save.json"
+const SAVE_PATH := "user://kizuna_save2.json"
 const SETTINGS_PATH := "user://kizuna_settings.json"
 const DIRS := {"up": Vector2i(0, -1), "down": Vector2i(0, 1), "left": Vector2i(-1, 0), "right": Vector2i(1, 0)}
 const OPPOSITE := {"up": "down", "down": "up", "left": "right", "right": "left"}
@@ -33,9 +34,11 @@ const GREEN_LIGHT := Color8(170, 226, 120)
 const SLATE := Color8(70, 70, 94)
 const SLATE_LIGHT := Color8(166, 166, 184)
 const BLUE := Color8(72, 150, 226)
+const PURPLE := Color8(134, 92, 172)
+const BLIGHT_TINT := Color(0.86, 0.66, 1.0)
 const RING_COLORS := {
 	"fire": Color8(222, 74, 60), "water": Color8(60, 120, 192), "wind": Color8(40, 140, 120),
-	"earth": Color8(156, 100, 60), "void": Color8(134, 92, 172),
+	"earth": Color8(156, 100, 60), "sky": Color8(134, 92, 172),
 }
 
 var D: Dictionary = Data.DATA
@@ -70,7 +73,8 @@ var player := {}
 var region := ""
 var B = null           # battle state
 var TITLE := {"items": [], "cur": 0}
-var STARTER := {"cur": 0}
+var night := false     # the intro happens at night
+var ending = null      # "to be continued" card
 
 
 func _ready() -> void:
@@ -293,9 +297,11 @@ func power_of(s: Dictionary) -> int:
 # ------------------------------------------------------------------ saving
 func new_game() -> void:
 	G = {
-		"player": {"x": int(D.start.x), "y": int(D.start.y), "facing": D.start.facing},
+		"player": {"x": int(D.intro_start.x), "y": int(D.intro_start.y), "facing": D.intro_start.facing},
 		"party": [], "storage": [], "bag": D.start_items.duplicate(true), "gear": [],
-		"flags": {"rival_beaten": false, "chests": {}, "starter": ""},
+		"sam": {"hp": 1},
+		"flags": {"chests": {}, "cleared": {}, "guardians": {}, "kaito_beaten": false,
+			"shard": false, "intro_done": false, "respawn": [int(D.start.x), int(D.start.y)]},
 	}
 
 
@@ -337,6 +343,14 @@ func load_game() -> bool:
 		_fix_spirit(s)
 	for k in G.bag:
 		G.bag[k] = int(G.bag[k])
+	if not G.has("sam"):
+		G.sam = {"hp": 1}
+	G.sam.hp = int(G.sam.hp)
+	var fresh := {"chests": {}, "cleared": {}, "guardians": {}, "kaito_beaten": false, "shard": false,
+		"intro_done": true, "respawn": [int(D.start.x), int(D.start.y)]}
+	for k in fresh:
+		if not G.flags.has(k):
+			G.flags[k] = fresh[k]
 	return true
 
 
@@ -373,8 +387,18 @@ func setup_world() -> void:
 	for key in G.flags.chests:
 		var parts: PackedStringArray = key.split(",")
 		world.map[int(parts[1])][int(parts[0])] = TID.chest_open
-	if G.flags.rival_beaten:
+	for key in G.flags.cleared:
+		var parts: PackedStringArray = key.split(",")
+		var cx := int(parts[0])
+		var cy := int(parts[1])
+		world.map[cy][cx] = TID.stones if world.map[cy][cx] == TID.deepwater else TID.grass
+	for n in world.npcs:
+		if G.flags.guardians.has(n.id):
+			n.hidden = true
+	if G.flags.kaito_beaten:
 		npc("rival").hidden = true
+	if G.flags.intro_done:
+		npc("blight").hidden = true
 	player = {"x": int(G.player.x), "y": int(G.player.y), "ox": 0, "oy": 0, "facing": G.player.facing,
 		"moving": false, "parity": false, "turn_wait": 0, "last_move": -10}
 	region = region_at(player.y)
@@ -414,7 +438,7 @@ func _gfx_for(x: int, y: int) -> int:
 			if _is(x, y + 1, mk): mask |= 4
 			if _is(x - 1, y, mk): mask |= 8
 			return GFX["path_%d" % mask]
-		"water":
+		"water", "deepwater", "stones":
 			return -1
 		"roof", "roof_edge":
 			var rk := ["roof", "roof_edge"]
@@ -429,10 +453,11 @@ func _gfx_for(x: int, y: int) -> int:
 
 func _water_gfx(x: int, y: int) -> int:
 	var mask := 0
-	if _is(x, y - 1, ["water"]): mask |= 1
-	if _is(x + 1, y, ["water"]): mask |= 2
-	if _is(x, y + 1, ["water"]): mask |= 4
-	if _is(x - 1, y, ["water"]): mask |= 8
+	var wk := ["water", "deepwater", "stones"]
+	if _is(x, y - 1, wk): mask |= 1
+	if _is(x + 1, y, wk): mask |= 2
+	if _is(x, y + 1, wk): mask |= 4
+	if _is(x - 1, y, wk): mask |= 8
 	var ph := (frame / 32) % 2
 	return GFX["water%d_%d" % [ph, mask]]
 
@@ -461,8 +486,16 @@ func walkable(x: int, y: int) -> bool:
 	return not (tile_at(x, y) in D.solid) and npc_at(x, y) == null
 
 
+func region_info(y: int) -> Dictionary:
+	var best: Dictionary = D.regions[0]
+	for r in D.regions:
+		if y >= int(r.from):
+			best = r
+	return best
+
+
 func region_at(y: int) -> String:
-	return "ROUTE 1" if y <= int(D.route_last_row) else "KOMORI VILLAGE"
+	return region_info(y).name
 
 
 # ------------------------------------------------------------------ drawing helpers
@@ -556,12 +589,10 @@ func _draw() -> void:
 			draw_battle()
 		"title":
 			draw_title()
-		"starter":
-			draw_starter()
-		"intro":
-			draw_intro()
 		"boot":
 			draw_rect(Rect2(0, 0, W, H), INK)
+	if ending != null:
+		draw_ending()
 	if summary != null:
 		draw_summary()
 	draw_glow()
@@ -607,8 +638,28 @@ func npc_frame(n: Dictionary) -> Dictionary:
 	return {"f": "down1" if step else "down0", "flip": false}
 
 
+func draw_night() -> void:
+	if not night:
+		return
+	draw_rect(Rect2(0, 0, W, H), Color(0.03, 0.03, 0.2, 0.7))
+	if w3d == null:
+		return
+	# the village shrine on fire
+	var c: Vector2 = w3d.cell_screen(11, 53, w3d_scale)
+	draw_circle(c + Vector2(0, -4), 26.0 + sin(frame * 0.2) * 2.0, Color(1.0, 0.5, 0.2, 0.18))
+	draw_circle(c + Vector2(0, -4), 14.0 + sin(frame * 0.33) * 1.5, Color(1.0, 0.6, 0.25, 0.28))
+	for k in 9:
+		var t := fmod(frame * 0.7 + k * 17.0, 40.0)
+		var fx := c.x + sin(k * 2.1 + frame * 0.05) * 7.0
+		var fy := c.y - t
+		var col := Color(1.0, 0.85, 0.35) if k % 3 == 0 else Color(1.0, 0.45, 0.15)
+		col.a = 1.0 - t / 40.0
+		draw_rect(Rect2(int(fx), int(fy), 2, 2), col)
+
+
 func draw_world() -> void:
 	if w3d != null:
+		draw_night()
 		draw_popup()
 		return
 	var px: int = player.x * T + player.ox
@@ -627,7 +678,7 @@ func draw_world() -> void:
 			var g: int = cell_gfx[ty][tx]
 			if g < 0:
 				var t: int = world.map[ty][tx]
-				if t == TID.water:
+				if t == TID.water or t == TID.deepwater or t == TID.stones:
 					g = _water_gfx(tx, ty)
 				elif t == TID.chest:
 					g = GFX.chest
@@ -655,12 +706,17 @@ func draw_world() -> void:
 			var sy: int = n.y * T + n.oy - cy - 4
 			if sx < -16 or sy < -20 or sx > W or sy > H:
 				continue
-			var nf := npc_frame(n)
 			draw_rect(Rect2(sx + 2, sy + 14, 12, 2), Color(0, 0, 0, 0.18))
-			sprite_draw(sprite_index(n.sprite, nf.f), sx, sy, nf.flip)
+			if n.has("spirit"):
+				var si: int = D.spirit_order.find(n.spirit)
+				draw_texture_rect_region(TEX_SPIRITS, Rect2(sx - 2, sy - 4, 20, 20), Rect2(si * 40, 0, 40, 40), BLIGHT_TINT if n.get("blighted", false) else Color.WHITE)
+			else:
+				var nf := npc_frame(n)
+				sprite_draw(sprite_index(n.sprite, nf.f), sx, sy, nf.flip)
 			if n.bubble:
 				box(sx + 1, sy - 15, 14, 14)
 				text("!", sx + 5, sy - 11, RED)
+	draw_night()
 	draw_popup()
 
 
@@ -673,23 +729,23 @@ func draw_popup() -> void:
 		text(popup.text, 10, 7 + slide)
 
 
-func hp_bar(x: int, y: int, hp: float, mx: int, bw: int = 50) -> void:
-	text_shadow("HP", x - 14, y - 2, GOLD, INK)
-	draw_rect(Rect2(x - 1, y - 1, bw + 2, 6), INK)
-	draw_rect(Rect2(x, y, bw, 4), SLATE)
-	var frac := clampf(hp / float(mx), 0.0, 1.0)
-	var w := int(round(bw * frac))
+func bar(x: int, y: int, frac: float, bw: int, col: Color, hi: Color) -> void:
+	draw_rect(Rect2(x - 1, y - 1, bw + 2, 5), INK)
+	draw_rect(Rect2(x, y, bw, 3), SLATE)
+	var w := int(round(bw * clampf(frac, 0.0, 1.0)))
 	if w > 0:
-		var col := GREEN
-		var hi := GREEN_LIGHT
-		if frac < 0.2:
-			col = RED
-			hi = Color8(250, 146, 112)
-		elif frac < 0.5:
-			col = GOLD
-			hi = GOLD_LIGHT
-		draw_rect(Rect2(x, y, w, 4), col)
+		draw_rect(Rect2(x, y, w, 3), col)
 		draw_rect(Rect2(x, y, w, 1), hi)
+
+
+func life_bar(x: int, y: int, hp: float, mx: int, bw: int) -> void:
+	var frac := clampf(hp / float(max(1, mx)), 0.0, 1.0)
+	if frac < 0.2:
+		bar(x, y, frac, bw, RED, Color8(250, 146, 112))
+	elif frac < 0.5:
+		bar(x, y, frac, bw, GOLD, GOLD_LIGHT)
+	else:
+		bar(x, y, frac, bw, GREEN, GREEN_LIGHT)
 
 
 func draw_battle() -> void:
@@ -705,53 +761,46 @@ func draw_battle() -> void:
 	if B.me >= 0:
 		me = B.party[B.me]
 	if B.show_foe and not (B.foe_blink and (frame / 4) % 2 == 1):
-		if B.ofuda:
-			var wob := 0
-			if B.ofuda_shake:
-				wob = int(round(sin(frame / 2.0) * 2))
-			_draw_ofuda(int(B.foe_x) + 16 + wob, 30)
-		else:
-			spirit_draw(e.id, int(B.foe_x) + shake + B.foe_lunge, 16, false, B.foe_sink)
-	if B.throw_t >= 0:
-		var t: float = B.throw_t / 24.0
-		var tx := lerpf(40, 114, t)
-		var ty := lerpf(70, 36, t) - sin(t * PI) * 26
-		_draw_ofuda(int(tx), int(ty))
+		var tint: Color = BLIGHT_TINT if (B.blighted and not B.calm) else Color.WHITE
+		spirit_draw(e.id, int(B.foe_x) + shake + B.foe_lunge, 16, false, B.foe_sink, tint)
+		if B.blighted and not B.calm and B.foe_sink == 0:
+			for k in 4:
+				var t := fmod(frame * 0.6 + k * 11.0, 30.0)
+				var c := PURPLE
+				c.a = 1.0 - t / 30.0
+				draw_rect(Rect2(int(B.foe_x) + 8 + k * 7, 46 - int(t), 2, 2), c)
+	if B.show_sam and not (B.sam_blink and (frame / 4) % 2 == 1):
+		draw_texture(TEX_SAMURAI, Vector2(int(B.sam_x) + B.sam_lunge + shake, 56))
 	if B.show_me and me != null and not (B.me_blink and (frame / 4) % 2 == 1):
 		spirit_draw(me.id, int(B.me_x) + shake + B.me_lunge, 54, true, B.me_sink)
+	if B.show_aim and (frame / 10) % 3 != 2:
+		var ax: int = int(B.sam_x) + 12 if B.aim == "you" else int(B.me_x) + 16
+		box(ax - 2, 38, 13, 14)
+		text("!", ax + 2, 41, RED)
 	if B.hud_foe:
 		box(2, 2, 84, 30)
-		text(name_of(e), 8, 7)
+		text(name_of(e), 8, 7, PURPLE if (B.blighted and not B.calm) else INK)
 		text("L" + str(e.lv), 8, 18, SLATE)
-		ring_dot(e, 24, 19)
-		hp_bar(44, 20, B.foe_hp, max_hp(e), 36)
+		ring_dot(e, 26, 19)
+		text_shadow("HP", 34, 18, GOLD, INK)
+		life_bar(48, 20, B.foe_hp, max_hp(e), 32)
 	if B.hud_me and me != null:
-		box(80, 58, 78, 38)
-		text(name_of(me), 86, 63)
-		text("L" + str(me.lv), 86, 73, SLATE)
-		ring_dot(me, 102, 74)
-		hp_bar(118, 75, B.me_hp, max_hp(me), 34)
-		text(pad_l(int(ceil(B.me_hp)), 3) + "/" + pad_l(max_hp(me), 3), 110, 82)
-		# exp bar
-		var lo := exp_for(me.lv)
-		var hi := exp_for(me.lv + 1)
-		var frac := clampf(float(me.exp - lo) / float(max(1, hi - lo)), 0.0, 1.0)
-		draw_rect(Rect2(86, 92, 66, 2), SLATE_LIGHT)
-		draw_rect(Rect2(86, 92, int(66 * frac), 2), BLUE)
+		box(76, 52, 84, 44)
+		text(name_of(me), 81, 57)
+		ring_dot(me, 148, 58)
+		text("L" + str(me.lv), 81, 67, SLATE)
+		life_bar(104, 69, B.me_hp, max_hp(me), 50)
+		text("YOU", 81, 76, SLATE)
+		life_bar(104, 78, B.sam_hp, sam_max(), 50)
+		var full: bool = B.bond >= 100
+		text("BOND", 81, 85, RED if full and (frame / 8) % 2 == 0 else SLATE)
+		bar(108, 87, B.bond_show / 100.0, 46, GOLD if not full else RED, GOLD_LIGHT)
 
 
 func ring_dot(s: Dictionary, x: int, y: int) -> void:
 	var ring: String = SP(s.id).ring
 	draw_rect(Rect2(x, y, 5, 5), INK)
 	draw_rect(Rect2(x + 1, y + 1, 3, 3), RING_COLORS.get(ring, SLATE))
-
-
-func _draw_ofuda(x: int, y: int) -> void:
-	draw_rect(Rect2(x - 1, y - 1, 10, 18), INK)
-	draw_rect(Rect2(x, y, 8, 16), PAPER)
-	draw_rect(Rect2(x + 3, y + 2, 2, 11), RED)
-	draw_rect(Rect2(x + 1, y + 5, 6, 1), RED)
-	draw_rect(Rect2(x + 1, y + 9, 6, 1), RED)
 
 
 func draw_title() -> void:
@@ -769,37 +818,14 @@ func draw_title() -> void:
 	text("(C) 2026 PRISINISIM", 23, 134, SLATE_LIGHT)
 
 
-func draw_starter() -> void:
-	draw_rect(Rect2(0, 0, W, H), CREAM)
-	for i in range(0, W, 8):
-		draw_rect(Rect2(i, 0, 4, H), Color(1, 1, 1, 0.12))
-	text_shadow("CHOOSE YOUR PARTNER", 23, 6, INK, GOLD_LIGHT)
-	for i in D.starters.size():
-		var id: String = D.starters[i]
-		var x: int = 4 + i * 52
-		var sel: bool = i == STARTER.cur
-		box(x, 18, 50, 74)
-		if sel:
-			draw_rect(Rect2(x + 3, 21, 44, 68), Color(GOLD_LIGHT, 0.45))
-		var bob := 0
-		if sel:
-			bob = -((frame / 12) % 2)
-		spirit_draw(id, x + 5, 24 + bob)
-		var nm: String = SP(id).name
-		if nm.length() > 7:
-			nm = nm.substr(0, 7)
-		text(nm, x + 25 - nm.length() * 3, 68)
-		var ring: String = SP(id).ring
-		var lw := ring.length() * 6 + 5
-		ring_tag(ring, x + 25 - lw / 2, 78)
-
-
-func draw_intro() -> void:
-	draw_rect(Rect2(0, 0, W, H), CREAM)
-	draw_rect(Rect2(0, 76, W, 20), Color8(236, 206, 146))
-	# the elder, drawn big
-	var idx := sprite_index("elder", "down0")
-	draw_texture_rect_region(TEX_SPRITES, Rect2(56, 28, 48, 48), Rect2(idx * 16, 0, 16, 16))
+func draw_ending() -> void:
+	draw_rect(Rect2(0, 0, W, H), Color(INK, 0.92))
+	text_shadow("WATER RING SHARD", 32, 30, Color8(184, 232, 248), INK)
+	draw_rect(Rect2(74, 46, 12, 12), Color8(60, 120, 192))
+	draw_rect(Rect2(76, 48, 8, 8), Color8(184, 232, 248))
+	text("1 OF 5 FOUND", 44, 66, PAPER)
+	text_shadow("TO BE CONTINUED", 35, 92, GOLD_LIGHT, INK)
+	text("THANK YOU FOR PLAYING", 17, 112, SLATE_LIGHT)
 
 
 func draw_summary() -> void:
@@ -816,10 +842,11 @@ func draw_summary() -> void:
 	text("NEXT LEVEL: " + str(max(0, exp_for(s.lv + 1) - s.exp)) + " EXP", 8, 62)
 	for i in s.moves.size():
 		var mv: Dictionary = D.moves[s.moves[i]]
-		text("- " + mv.name, 8, 76 + i * 10)
-		draw_rect(Rect2(140, 77 + i * 10, 6, 6), RING_COLORS.get(mv.ring, SLATE))
-	text("AWAKENS: " + SP(s.id).awakens, 8, 120)
-	text("B: BACK", 110, 132, SLATE)
+		text("- " + mv.name, 8, 74 + i * 10)
+		draw_rect(Rect2(140, 75 + i * 10, 6, 6), RING_COLORS.get(mv.ring, SLATE))
+	text("FIELD: " + D.field[SP(s.id).ring].about, 8, 116)
+	text("LIKES: " + D.items[SP(s.id).likes].name, 8, 126, SLATE)
+	text("B: BACK", 116, 134, SLATE)
 
 
 func draw_glow() -> void:
@@ -827,15 +854,16 @@ func draw_glow() -> void:
 		return
 	var t: int = frame - glow.start
 	var c := Vector2(glow.x + 8, glow.y + 8)
+	var base: Color = glow.get("col", GOLD_LIGHT)
 	for r in 6:
 		var size: float = fmod(t * 2.5 + r * 12.0, 72.0)
-		var col := GOLD_LIGHT if r % 2 == 0 else Color8(255, 248, 230)
+		var col := base if r % 2 == 0 else Color8(255, 248, 230)
 		col.a = 1.0 - size / 72.0
 		draw_arc(c, size, 0, TAU, 32, col, 2.0)
 	for k in 8:
 		var a := k * TAU / 8 + t * 0.03
 		var ln := 10.0 + 6 * sin(t * 0.2 + k)
-		draw_line(c + Vector2(cos(a), sin(a)) * 6, c + Vector2(cos(a), sin(a)) * (6 + ln), GOLD_LIGHT, 1.0)
+		draw_line(c + Vector2(cos(a), sin(a)) * 6, c + Vector2(cos(a), sin(a)) * (6 + ln), base, 1.0)
 
 
 func draw_menus() -> void:
@@ -884,13 +912,13 @@ func walk(dx: int, dy: int, speed: int) -> void:
 	player.last_move = frame
 
 
-func npc_walk(n: Dictionary, dir: String, steps: int) -> void:
+func npc_walk(n: Dictionary, dir: String, steps: int, speed := 1) -> void:
 	var d: Vector2i = DIRS[dir]
 	n.facing = dir
 	for s in steps:
-		for i in 16:
-			n.ox += d.x
-			n.oy += d.y
+		for i in 16 / speed:
+			n.ox += d.x * speed
+			n.oy += d.y * speed
 			await tick
 		n.x += d.x
 		n.y += d.y
@@ -942,12 +970,13 @@ func after_step() -> void:
 	if r != region:
 		region = r
 		popup = {"text": r, "start": frame, "until": frame + 150}
-	var rival := npc("rival")
-	if not G.flags.rival_beaten and not rival.hidden and player.y == 6 and (player.x == 11 or player.x == 12):
-		await rival_event()
+	var kaito := npc("rival")
+	if not G.flags.kaito_beaten and not kaito.hidden and player.y == 5 and (player.x == 11 or player.x == 12):
+		await kaito_event()
 		return
-	if tile_at(player.x, player.y) == TID.tallgrass and randf() < float(D.encounter_chance):
-		await wild_battle()
+	var wild: String = region_info(player.y).wild
+	if wild != "" and tile_at(player.x, player.y) == TID.tallgrass and randf() < float(D.encounter_chance):
+		await wild_battle(wild)
 
 
 func interact() -> void:
@@ -960,6 +989,7 @@ func interact() -> void:
 		await talk(n)
 		return
 	var t := tile_at(fx, fy)
+	var tname: String = D.tiles[t]
 	if D.signs.has(key):
 		await say(D.signs[key])
 	elif D.doors.has(key):
@@ -970,6 +1000,8 @@ func interact() -> void:
 		await open_chest(fx, fy)
 	elif t == TID.chest_open:
 		await say("The chest is empty.")
+	elif tname in ["bramble", "boulder", "mist", "deepwater"]:
+		await field_use(fx, fy, tname)
 	elif t == TID.water:
 		await say("The water is calm and clear.")
 	elif t == TID.lantern:
@@ -978,18 +1010,69 @@ func interact() -> void:
 
 func talk(n: Dictionary) -> void:
 	var before: String = n.facing
-	n.facing = OPPOSITE[player.facing]
-	if n.id == "rival" and not G.flags.rival_beaten:
-		await rival_event()
+	if not n.has("spirit"):
+		n.facing = OPPOSITE[player.facing]
+	if n.id == "rival" and not G.flags.kaito_beaten:
+		await kaito_event()
+		return
+	if n.id.begins_with("g_"):
+		await guardian_event(n)
 		return
 	await say(n.text)
-	if n.id != "rival":
-		n.facing = before
+	n.facing = before
+
+
+# Spirits help on the road: each ring clears one kind of obstacle.
+func field_ring(tname: String) -> String:
+	for r in D.field:
+		if D.field[r].tile == tname:
+			return r
+	return ""
+
+
+func field_use(fx: int, fy: int, tname: String) -> void:
+	var ring := field_ring(tname)
+	var f: Dictionary = D.field[ring]
+	var helper = null
+	for s in G.party:
+		if SP(s.id).ring == ring and s.hp > 0:
+			helper = s
+			break
+	if helper == null:
+		await say(f.hint)
+		return
+	var cells := []
+	var seen := {Vector2i(fx, fy): true}
+	var todo := [Vector2i(fx, fy)]
+	while not todo.is_empty():
+		var c: Vector2i = todo.pop_back()
+		cells.append(c)
+		for d in DIRS.values():
+			var nb: Vector2i = c + d
+			if not seen.has(nb) and nb.x >= 0 and nb.y >= 0 and nb.x < world.w and nb.y < world.h and world.map[nb.y][nb.x] == TID[tname]:
+				seen[nb] = true
+				todo.append(nb)
+	glow = {"x": 64 + (fx - player.x) * 16, "y": 64 + (fy - player.y) * 16, "start": frame, "col": RING_COLORS[ring]}
+	if w3d != null:
+		var sp: Vector2 = w3d.cell_screen(fx, fy, w3d_scale)
+		glow.x = int(sp.x) - 8
+		glow.y = int(sp.y) - 8
+	sfx("heal")
+	await wait(40)
+	for c in cells:
+		world.map[c.y][c.x] = TID.stones if tname == "deepwater" else TID.grass
+		G.flags.cleared["%d,%d" % [c.x, c.y]] = true
+	_build_cell_gfx()
+	flash = 4
+	await wait(30)
+	glow = null
+	await say(name_of(helper) + " " + f.use)
 
 
 func heal_all() -> void:
 	for s in G.party:
 		s.hp = max_hp(s)
+	G.sam.hp = sam_max()
 
 
 func shrine() -> void:
@@ -998,7 +1081,10 @@ func shrine() -> void:
 	sfx("heal")
 	flash = 8
 	await wait(8)
-	await say("Your spirits feel rested and at peace.")
+	G.flags.respawn = [player.x, player.y]
+	await say("You and your spirits feel rested.")
+	if not G.storage.is_empty():
+		await say(str(G.storage.size()) + " more spirits rest here. Six can travel with you.")
 	if save_game():
 		await say("The shrine recorded your journey.")
 
@@ -1008,7 +1094,6 @@ func open_chest(x: int, y: int) -> void:
 	if not D.chests.has(key):
 		return
 	var c: Dictionary = D.chests[key]
-	var g: Dictionary = D.gear[c.gear]
 	world.map[y][x] = TID.chest_open
 	glow = {"x": 64 + (x - player.x) * 16, "y": 64 + (y - player.y) * 16, "start": frame}
 	if w3d != null:
@@ -1019,51 +1104,93 @@ func open_chest(x: int, y: int) -> void:
 	await wait(80)
 	glow = null
 	G.flags.chests[key] = true
-	G.gear.append(c.gear)
-	await say([g.rarity + "! You found a " + g.name + "!", g.about])
+	if c.has("gear"):
+		var g: Dictionary = D.gear[c.gear]
+		G.gear.append(c.gear)
+		await say([g.rarity + "! You found a " + g.name + "!", g.about])
+	else:
+		var n := int(c.get("n", 1))
+		G.bag[c.item] = int(G.bag.get(c.item, 0)) + n
+		await say("You found " + str(n) + " " + D.items[c.item].name + "!")
 
 
-func rival_event() -> void:
-	var r := npc("rival")
-	r.facing = "down"
-	r.bubble = true
+func add_spirit(s: Dictionary) -> void:
+	s.hp = max_hp(s)
+	if G.party.size() < 6:
+		G.party.append(s)
+	else:
+		G.storage.append(s)
+
+
+func guardian_event(n: Dictionary) -> void:
+	await say(n.text)
+	var foe := make_spirit(n.spirit, int(n.lv))
+	var res := await battle({"enemy": foe, "kind": "guardian"})
+	if res != "win":
+		return
+	n.hidden = true
+	G.flags.guardians[n.id] = true
+	add_spirit(foe)
+	sfx("catch")
+	var f: Dictionary = D.field[SP(foe.id).ring]
+	await say([name_of(foe) + " joined you!", "It can help on the road: it " + f.use.trim_suffix("!") + "."])
+	if G.party.size() >= 6 and not (foe in G.party):
+		await say(name_of(foe) + " went to rest at the shrine.")
+
+
+func kaito_event() -> void:
+	var k := npc("rival")
+	k.facing = "down"
+	k.bubble = true
 	await wait(40)
-	r.bubble = false
-	await say(r.text)
-	var mine: String = G.flags.starter if G.flags.starter != "" else G.party[0].id
-	var foe := make_spirit(D.rival_team.get(mine, "kappachi"), int(D.rival_level))
-	var res := await battle({"enemy": foe, "trainer": {"name": "KAITO", "rank": int(D.rival_rank)}})
-	if res == "win":
-		await say(["KAITO: Tch... not bad at all.", "KAITO: I'm heading north to train. Next time, I win!"])
-		await npc_walk(r, "up", 4)
-		r.hidden = true
-		G.flags.rival_beaten = true
+	k.bubble = false
+	await say(["KAITO: You followed me all the way here?",
+		"KAITO: The Blight showed me real power. I'm keeping this ring.",
+		"KAITO: Go home, or my serpent will send you there."])
+	var t: Dictionary = D.kaito_team[0]
+	var res := await battle({"enemy": make_spirit(t.spirit, int(t.lv)), "kind": "duel", "name": "KAITO"})
+	if res != "win":
+		return
+	G.flags.kaito_beaten = true
+	G.flags.shard = true
+	await say(["KAITO: How... I had the Blight on my side.",
+		"KAITO: Keep your shard. There are four more rings out there, and I'll get them first!"])
+	await npc_walk(k, "up", 1)
+	k.hidden = true
+	sfx("chest")
+	await say(["You got the WATER RING SHARD!", "One of the five rings is safe again."])
+	ending = true
+	await wait(30)
+	await wait_press(["a", "b", "start"])
+	ending = null
+	await say("You can keep exploring. Pray at the isle shrine to rest.")
 
 
-func wild_battle() -> void:
+func wild_battle(table: String) -> void:
+	var list: Array = D.wild[table]
 	var total := 0
-	for w in D.wild:
+	for w in list:
 		total += int(w.weight)
 	var roll := randf() * total
-	var pick: Dictionary = D.wild[0]
-	for w in D.wild:
+	var pick: Dictionary = list[0]
+	for w in list:
 		roll -= int(w.weight)
 		if roll < 0:
 			pick = w
 			break
 	var lv := randi_range(int(pick.min), int(pick.max))
-	await battle({"enemy": make_spirit(pick.spirit, lv), "trainer": null})
+	await battle({"enemy": make_spirit(pick.spirit, lv), "kind": "wild"})
 
 
 func white_out() -> void:
-	await say(["You have no spirits left who can fight...", "You hurry back to the shrine."])
+	await say(["You can't fight any more...", "You stumble back to the shrine."])
 	heal_all()
 	for i in 20:
 		fade = i / 20.0
 		await tick
-	player.x = int(D.start.x)
-	player.y = int(D.start.y)
-	player.facing = "down"
+	player.x = int(G.flags.respawn[0])
+	player.y = int(G.flags.respawn[1])
+	player.facing = "up"
 	region = region_at(player.y)
 	mode = "world"
 	for i in 20:
@@ -1098,13 +1225,16 @@ func pause_menu() -> void:
 
 func team_view() -> void:
 	while true:
-		var lines := []
+		var lines := [pad("YOU", 10) + " L" + pad(sam_lv(), 2) + pad_l(G.sam.hp, 3) + "/" + pad_l(sam_max(), 3)]
 		for s in G.party:
 			lines.append(team_line(s))
 		var c := await choose(lines, {"x": 0, "y": 0, "w": W})
 		if c < 0:
 			return
-		summary = G.party[c]
+		if c == 0:
+			await say(["That's you. You fight beside your spirits.", "Your level matches your strongest spirit."])
+			continue
+		summary = G.party[c - 1]
 		await wait_press(["a", "b"])
 		summary = null
 
@@ -1141,16 +1271,40 @@ func bag_view(in_battle: bool) -> String:
 	return ""
 
 
+# ------------------------------------------------------------------ you, the samurai
+func sam_lv() -> int:
+	var lv := 1
+	for s in G.party:
+		lv = max(lv, int(s.lv))
+	return lv
+
+
+func sam_max() -> int:
+	return int(D.samurai.hp) + int(D.samurai.hp_per_lv) * sam_lv()
+
+
+func sam_def() -> float:
+	return float(D.samurai.def) + float(D.samurai.def_per_lv) * sam_lv()
+
+
+func strike_power() -> float:
+	return (float(D.samurai.strike) + float(D.samurai.strike_per_lv) * sam_lv()) * gear_mul("strike")
+
+
+func gear_mul(k: String) -> float:
+	var m := 1.0
+	for g in G.gear:
+		m *= float(D.gear[g].get(k, 1))
+	return m
+
+
 # ------------------------------------------------------------------ battle
 func stage_mul(s: int) -> float:
 	return (2.0 + s) / 2.0 if s >= 0 else 2.0 / (2.0 - s)
 
 
-func gear_damage() -> float:
-	var m := 1.0
-	for g in G.gear:
-		m *= float(D.gear[g].get("damage", 1))
-	return m
+func base_damage(lv: int, atk: float, power: int, def: float) -> float:
+	return float(floor(floor((floor(2 * lv / 5.0) + 2) * power * atk / def) / 50.0) + 2)
 
 
 func battle_intro() -> void:
@@ -1166,19 +1320,28 @@ func battle_intro() -> void:
 
 
 func animate_hp(side: String) -> void:
-	var target: int = B.enemy.hp if side == "foe" else B.party[B.me].hp
-	var key := "foe_hp" if side == "foe" else "me_hp"
+	var target: float
+	var key: String
+	if side == "foe":
+		target = B.enemy.hp
+		key = "foe_hp"
+	elif side == "sam":
+		target = G.sam.hp
+		key = "sam_hp"
+	else:
+		target = B.party[B.me].hp
+		key = "me_hp"
 	while B[key] != target:
 		var diff: float = target - B[key]
 		var stepv: float = clampf(absf(diff), 0.0, 1.0)
 		B[key] += stepv * sign(diff)
 		if absf(B[key] - target) < 0.01:
-			B[key] = float(target)
+			B[key] = target
 		await tick
 
 
 func foe_label() -> String:
-	return ("Foe " if B.trainer != null else "Wild ") + name_of(B.enemy)
+	return "Foe " + name_of(B.enemy)
 
 
 func battle(opts: Dictionary) -> String:
@@ -1188,14 +1351,19 @@ func battle(opts: Dictionary) -> String:
 		if G.party[i].hp > 0:
 			first = i
 			break
+	if G.sam.hp <= 0:
+		G.sam.hp = sam_max()
+	var kind: String = opts.kind
 	B = {
-		"enemy": opts.enemy, "trainer": opts.trainer, "party": G.party, "me": first,
+		"enemy": opts.enemy, "kind": kind, "party": G.party, "me": first,
+		"blighted": kind != "duel" or opts.enemy.id == "kurohebi", "calm": false,
 		"foe_stage": {"atk": 0, "def": 0}, "me_stage": {"atk": 0, "def": 0},
-		"foe_x": 170.0, "me_x": -50.0, "show_foe": true, "show_me": false,
+		"foe_x": 170.0, "me_x": -50.0, "sam_x": -40.0, "show_foe": true, "show_me": false, "show_sam": false,
 		"hud_foe": false, "hud_me": false, "foe_hp": float(opts.enemy.hp), "me_hp": float(G.party[first].hp),
-		"last_action": 0, "foe_blink": false, "me_blink": false, "shake": 0,
-		"foe_lunge": 0, "me_lunge": 0, "foe_sink": 0, "me_sink": 0,
-		"ofuda": false, "ofuda_shake": false, "throw_t": -1,
+		"sam_hp": float(G.sam.hp), "bond": 0, "bond_show": 0.0, "bond_told": false,
+		"aim": "spirit", "show_aim": false, "turn": 0,
+		"last_action": 0, "last_move": 0, "last_stance": 0, "foe_blink": false, "me_blink": false, "sam_blink": false,
+		"shake": 0, "foe_lunge": 0, "me_lunge": 0, "sam_lunge": 0, "foe_sink": 0, "me_sink": 0,
 	}
 	await battle_intro()
 	mode = "battle"
@@ -1206,20 +1374,26 @@ func battle(opts: Dictionary) -> String:
 	for i in 30:
 		B.foe_x = lerpf(170.0, 98.0, (i + 1) / 30.0)
 		await tick
-	if opts.trainer != null:
-		await say(opts.trainer.name + " wants to duel! RANK " + str(opts.trainer.rank) + ", POWER " + str(power_of(opts.enemy)) + ".")
-		B.hud_foe = true
-		await say(opts.trainer.name + " sent out " + name_of(opts.enemy) + "!")
-	else:
-		B.hud_foe = true
-		await say("A wild " + name_of(opts.enemy) + " appeared!")
+	B.hud_foe = true
+	match kind:
+		"duel":
+			await say(opts.name + " sent out " + name_of(opts.enemy) + "!")
+		"guardian":
+			await say("The Blighted " + name_of(opts.enemy) + " won't let you pass!")
+		_:
+			await say("A Blighted " + name_of(opts.enemy) + " attacks!")
 	await send_out(B.me, false)
 	var result := await battle_turns()
-	if result == "lose":
+	if result == "lose" and kind != "intro":
 		B = null
 		bgm("village")
 		await white_out()
 		return "lose"
+	if result == "win" and kind == "wild":
+		await befriend()
+	elif result == "win" and kind == "guardian":
+		await calm_up()
+		await say("The Blight fades from " + name_of(B.enemy) + ". Its eyes clear.")
 	for i in 16:
 		fade = (i + 1) / 16.0
 		await tick
@@ -1239,40 +1413,83 @@ func send_out(idx: int, recall: bool) -> void:
 		if old.hp > 0:
 			await say(name_of(old) + ", come back!")
 		for i in 12:
-			B.me_x = lerpf(24.0, -50.0, (i + 1) / 12.0)
+			B.me_x = lerpf(40.0, -50.0, (i + 1) / 12.0)
 			await tick
 	B.me = idx
 	B.me_stage = {"atk": 0, "def": 0}
 	B.me_hp = float(B.party[idx].hp)
 	B.me_sink = 0
 	B.show_me = true
+	var with_sam: bool = not B.show_sam
+	B.show_sam = true
 	B.hud_me = false
 	set_text(["Go, " + name_of(B.party[idx]) + "!"])
 	for i in 16:
-		B.me_x = lerpf(-50.0, 24.0, (i + 1) / 16.0)
+		var t := (i + 1) / 16.0
+		B.me_x = lerpf(-50.0, 40.0, t)
+		if with_sam:
+			B.sam_x = lerpf(-40.0, 4.0, t)
 		await tick
 	B.hud_me = true
 	await wait(20)
 	set_text(null)
 
 
+func pick_aim() -> void:
+	var p: float = float(D.aim_at_you.get(B.kind, D.aim_at_you.wild))
+	B.aim = "you" if randf() < p else "spirit"
+	if B.kind == "intro":
+		B.aim = "you" if B.turn == 1 else "spirit"
+
+
+func aim_line() -> String:
+	return "It's eyeing YOU!" if B.aim == "you" else "It's eyeing " + name_of(B.party[B.me]) + "!"
+
+
+func add_bond(n: float) -> void:
+	B.bond = min(100, B.bond + int(round(n * gear_mul("bond"))))
+	while B.bond_show < B.bond:
+		B.bond_show = minf(float(B.bond), B.bond_show + 2.0)
+		await tick
+
+
 func choose_action() -> Dictionary:
 	while true:
 		var me: Dictionary = B.party[B.me]
-		set_text([name_of(me), "WHAT NOW?"])
+		B.show_aim = true
+		set_text([aim_line(), "WHAT NOW?"])
 		var c := await choose(["FIGHT", "TEAM", "BAG", "RUN"], {"x": 72, "y": 96, "w": 88, "h": 48, "cols": 2, "col_w": 38, "row_h": 16, "cancel": false, "start": B.last_action})
 		B.last_action = c
 		if c == 0:
 			set_text(null)
+			var ids := []
 			var names := []
+			if B.bond >= 100:
+				ids.append("kizuna")
+				names.append("KIZUNA STRIKE")
 			for m in me.moves:
+				ids.append(m)
 				names.append(D.moves[m].name)
 			var footer := func(i: int) -> String:
-				var mv: Dictionary = D.moves[me.moves[i]]
+				if ids[i] == "kizuna":
+					return "SPIRIT + BLADE  POW 90"
+				var mv: Dictionary = D.moves[ids[i]]
 				return mv.ring.to_upper() + ("  POW " + str(mv.power) if int(mv.power) > 0 else "  SKILL")
-			var m := await choose(names, {"x": 0, "y": 80, "w": W, "h": 64, "row_h": 10, "footer": footer})
-			if m >= 0:
-				return {"type": "move", "move": me.moves[m]}
+			var start: int = 0 if B.bond >= 100 else min(B.last_move, ids.size() - 1)
+			var m := await choose(names, {"x": 0, "y": 80, "w": W, "h": 64, "row_h": 10, "footer": footer, "start": start})
+			if m < 0:
+				continue
+			if ids[m] == "kizuna":
+				return {"type": "move", "move": "kizuna", "stance": ""}
+			B.last_move = m
+			var stance_help := func(i: int) -> String:
+				return ["YOU SLASH THE FOE TOO", "HALVE DAMAGE THIS TURN", "IF IT EYES YOU, HIT BACK"][i]
+			set_text(null)
+			var st := await choose(["STRIKE", "GUARD", "COUNTER"], {"x": 0, "y": 80, "w": W, "h": 64, "row_h": 10, "footer": stance_help, "start": B.last_stance})
+			if st < 0:
+				continue
+			B.last_stance = st
+			return {"type": "move", "move": ids[m], "stance": ["strike", "guard", "counter"][st]}
 		elif c == 1:
 			set_text(null)
 			var idx := await choose_team(false)
@@ -1289,11 +1506,16 @@ func choose_action() -> Dictionary:
 
 
 func choose_team(forced: bool) -> int:
+	var start := 0
+	for i in B.party.size():
+		if i != B.me and B.party[i].hp > 0:
+			start = i
+			break
 	while true:
 		var lines := []
 		for s in B.party:
 			lines.append(team_line(s))
-		var c := await choose(lines, {"x": 0, "y": 0, "w": W, "cancel": not forced})
+		var c := await choose(lines, {"x": 0, "y": 0, "w": W, "cancel": not forced, "start": start})
 		if c < 0:
 			return -1
 		var s: Dictionary = B.party[c]
@@ -1308,56 +1530,16 @@ func choose_team(forced: bool) -> int:
 
 
 func lunge(side: String) -> void:
-	var key := "me_lunge" if side == "me" else "foe_lunge"
-	var dirv := 1 if side == "me" else -1
+	var key: String = {"me": "me_lunge", "foe": "foe_lunge", "sam": "sam_lunge"}[side]
+	var dirv := -1 if side == "foe" else 1
 	for i in [3, 6, 8, 6, 3, 0]:
 		B[key] = i * dirv
 		await tick
 
 
-func attack(side: String, move_id: String) -> void:
-	var mv: Dictionary = D.moves[move_id]
-	var att: Dictionary = B.party[B.me] if side == "me" else B.enemy
-	var tgt: Dictionary = B.enemy if side == "me" else B.party[B.me]
-	var a_st: Dictionary = B.me_stage if side == "me" else B.foe_stage
-	var d_st: Dictionary = B.foe_stage if side == "me" else B.me_stage
-	var att_name: String = name_of(att) if side == "me" else foe_label()
-	var def_name: String = foe_label() if side == "me" else name_of(tgt)
-	await say(att_name + " used " + mv.name + "!")
-	if randf() * 100.0 >= float(mv.acc):
-		await say("The attack missed!")
-		return
-	if int(mv.power) == 0:
-		var eff: String = mv.effect
-		var target: Dictionary = d_st if eff.begins_with("foe") else a_st
-		var who: String = def_name if eff.begins_with("foe") else att_name
-		var stat := "atk" if "atk" in eff else "def"
-		var delta := 1 if eff.ends_with("up") else -1
-		if abs(target[stat] + delta) > 6:
-			await say("Nothing happened.")
-			return
-		target[stat] += delta
-		await say(who + "'s " + stat.to_upper() + (" rose!" if delta > 0 else " fell!"))
-		return
-	await lunge(side)
-	# Void techniques ignore the attacker's own stat drops.
-	var atk_stage: int = max(0, a_st.atk) if mv.ring == "void" else a_st.atk
-	var A := stat_of(att, "atk") * stage_mul(atk_stage)
-	var Dd := stat_of(tgt, "def") * stage_mul(d_st.def)
-	var dmg := float(floor(floor((floor(2 * att.lv / 5.0) + 2) * int(mv.power) * A / Dd) / 50.0) + 2)
-	if mv.ring == SP(att.id).ring:
-		dmg *= 1.5
-	var mult := float(D.chart.get(mv.ring, {}).get(SP(tgt.id).ring, 1))
-	dmg *= mult
-	if side == "me":
-		dmg *= gear_damage()
-	dmg *= 0.85 + randf() * 0.15
-	var dmg_i: int = max(1, int(floor(dmg)))
-	if side == "me":
-		B.foe_blink = true
-	else:
-		B.me_blink = true
-	if mult > 1:
+func blink(key: String, big: bool) -> void:
+	B[key] = true
+	if big:
 		B.shake = 20
 	sfx("hit")
 	for i in 24:
@@ -1365,14 +1547,142 @@ func attack(side: String, move_id: String) -> void:
 			B.shake -= 1
 		await tick
 	B.shake = 0
-	B.foe_blink = false
-	B.me_blink = false
-	tgt.hp = max(0, tgt.hp - dmg_i)
-	await animate_hp("foe" if side == "me" else "me")
+	B[key] = false
+
+
+func status_move(mv: Dictionary, side: String) -> void:
+	var eff: String = mv.effect
+	var on_foe_of_user := eff.begins_with("foe")
+	var mine := (side == "me") != on_foe_of_user
+	var target: Dictionary = B.me_stage if mine else B.foe_stage
+	var who: String = name_of(B.party[B.me]) if mine else foe_label()
+	var stat := "atk" if "atk" in eff else "def"
+	var delta := 1 if eff.ends_with("up") else -1
+	if abs(target[stat] + delta) > 6:
+		await say("Nothing happened.")
+		return
+	target[stat] += delta
+	await say(who + "'s " + stat.to_upper() + (" rose!" if delta > 0 else " fell!"))
+
+
+func hit_foe(dmg: int, big: bool) -> void:
+	await blink("foe_blink", big)
+	B.enemy.hp = max(0, B.enemy.hp - dmg)
+	await animate_hp("foe")
+
+
+func my_attack(move_id: String) -> void:
+	var me: Dictionary = B.party[B.me]
+	var kizuna := move_id == "kizuna"
+	var mv: Dictionary
+	if kizuna:
+		mv = {"name": "KIZUNA STRIKE", "ring": SP(me.id).ring, "power": 90, "acc": 100}
+		B.bond = 0
+		B.bond_show = 0.0
+		B.bond_told = false
+		await say(name_of(me) + " fuses into your blade!")
+		for i in 3:
+			flash = 6
+			sfx("select")
+			await wait(10)
+	else:
+		mv = D.moves[move_id]
+		await say(name_of(me) + " used " + mv.name + "!")
+	if randf() * 100.0 >= float(mv.acc):
+		await say("The attack missed!")
+		return
+	if int(mv.power) == 0:
+		await status_move(mv, "me")
+		return
+	if kizuna:
+		await lunge("sam")
+	else:
+		await lunge("me")
+	# Sky techniques ignore the attacker's own stat drops.
+	var atk_stage: int = max(0, B.me_stage.atk) if mv.ring == "sky" else B.me_stage.atk
+	var dmg := base_damage(me.lv, stat_of(me, "atk") * stage_mul(atk_stage), int(mv.power), stat_of(B.enemy, "def") * stage_mul(B.foe_stage.def))
+	if mv.ring == SP(me.id).ring:
+		dmg *= 1.5
+	var mult := float(D.chart.get(mv.ring, {}).get(SP(B.enemy.id).ring, 1))
+	dmg *= mult
+	if kizuna:
+		dmg *= 1.3
+	dmg *= 0.85 + randf() * 0.15
+	await hit_foe(max(1, int(floor(dmg))), mult > 1 or kizuna)
 	if mult > 1:
 		await say("It's very strong!")
 	elif mult < 1:
 		await say("It's not very strong...")
+	if not kizuna:
+		await add_bond(20)
+
+
+func sam_strike() -> void:
+	if B.enemy.hp <= 0:
+		return
+	await say("You slash with your blade!")
+	await lunge("sam")
+	var dmg := strike_power() * (0.9 + randf() * 0.2)
+	await hit_foe(max(1, int(round(dmg))), false)
+	await add_bond(15)
+
+
+func enemy_move() -> String:
+	var ms: Array = B.enemy.moves
+	return ms[randi() % ms.size()]
+
+
+func foe_attack(stance: String) -> void:
+	var mv: Dictionary = D.moves[enemy_move()]
+	var e: Dictionary = B.enemy
+	var me: Dictionary = B.party[B.me]
+	await say(foe_label() + " used " + mv.name + "!")
+	if randf() * 100.0 >= float(mv.acc):
+		await say("The attack missed!")
+		return
+	if int(mv.power) == 0:
+		await status_move(mv, "foe")
+		return
+	await lunge("foe")
+	var atk := stat_of(e, "atk") * stage_mul(B.foe_stage.atk)
+	var rnd := 0.85 + randf() * 0.15
+	if B.aim == "you":
+		var dmg := base_damage(e.lv, atk, int(mv.power), sam_def()) * rnd
+		if stance == "counter":
+			await say("You read the attack and counter!")
+			await lunge("sam")
+			await hit_foe(max(1, int(round(dmg * 0.6 + strike_power() * 1.5))), true)
+			await add_bond(25)
+			return
+		if stance == "guard":
+			dmg *= 0.5
+		var dmg_i: int = max(1, int(floor(dmg)))
+		G.sam.hp = max(1 if B.kind == "intro" else 0, G.sam.hp - dmg_i)
+		await blink("sam_blink", false)
+		await animate_hp("sam")
+		if stance == "guard":
+			await say("Your guard softened the blow.")
+			await add_bond(10)
+		return
+	var dd := stat_of(me, "def") * stage_mul(B.me_stage.def)
+	var d2 := base_damage(e.lv, atk, int(mv.power), dd)
+	if mv.ring == SP(e.id).ring:
+		d2 *= 1.5
+	var mult := float(D.chart.get(mv.ring, {}).get(SP(me.id).ring, 1))
+	d2 *= mult * rnd
+	if stance == "guard":
+		d2 *= 0.5
+	var di: int = max(1, int(floor(d2)))
+	me.hp = max(1 if B.kind == "intro" else 0, me.hp - di)
+	await blink("me_blink", mult > 1)
+	await animate_hp("me")
+	if mult > 1:
+		await say("It's very strong!")
+	elif mult < 1:
+		await say("It's not very strong...")
+	if stance == "guard":
+		await say("You shielded " + name_of(me) + ".")
+		await add_bond(10)
 
 
 func sink(side: String) -> void:
@@ -1385,18 +1695,25 @@ func sink(side: String) -> void:
 
 func after_hit() -> String:
 	if B.enemy.hp <= 0:
+		B.show_aim = false
 		await sink("foe")
 		B.show_foe = false
-		await say(foe_label() + " fainted!")
+		await say(foe_label() + " was beaten!")
 		B.hud_foe = false
-		await gain_exp(B.party[B.me])
+		await gain_exp()
 		return "win"
+	if G.sam.hp <= 0:
+		B.show_aim = false
+		B.sam_blink = true
+		await say("You fall to one knee...")
+		return "lose"
 	var me: Dictionary = B.party[B.me]
 	if me.hp <= 0:
+		B.show_aim = false
 		await sink("me")
 		B.show_me = false
 		B.hud_me = false
-		await say(name_of(me) + " fainted!")
+		await say(name_of(me) + " is out of strength!")
 		var any_left := false
 		for s in B.party:
 			if s.hp > 0:
@@ -1409,123 +1726,183 @@ func after_hit() -> String:
 	return ""
 
 
-func enemy_move() -> String:
-	var ms: Array = B.enemy.moves
-	return ms[randi() % ms.size()]
-
-
-func enemy_turn() -> String:
-	await attack("foe", enemy_move())
-	return await after_hit()
+func intro_hint() -> void:
+	if B.kind != "intro":
+		return
+	if B.turn == 1:
+		await say(["KOHAKU fights, and so do you.", "Each turn, watch who the foe is eyeing.",
+			"It's eyeing YOU. Pick a technique, then COUNTER to hit back."])
+	elif B.turn == 2:
+		await say(["Now it's eyeing KOHAKU.", "Pick STRIKE, and your blade attacks after KOHAKU."])
 
 
 func battle_turns() -> String:
 	while true:
+		B.turn += 1
+		pick_aim()
+		B.show_aim = true
+		await intro_hint()
+		if B.bond >= 100 and not B.bond_told:
+			B.bond_told = true
+			await say(["Your BOND is full!", "KIZUNA STRIKE is ready in your technique list."])
 		var act := await choose_action()
 		set_text(null)
 		var r := ""
 		if act.type == "run":
-			if B.trainer != null:
+			if B.kind == "duel":
 				await say("There's no running from a duel!")
+				B.turn -= 1
+				continue
+			if B.kind != "wild":
+				await say("It blocks the way!")
+				B.turn -= 1
 				continue
 			var me: Dictionary = B.party[B.me]
 			if stat_of(me, "spd") >= stat_of(B.enemy, "spd") or randf() < 0.5:
 				await say("You got away safely!")
 				return "run"
 			await say("Couldn't get away!")
-			r = await enemy_turn()
+			await foe_attack("")
+			r = await after_hit()
 		elif act.type == "switch":
 			await send_out(act.idx, true)
-			r = await enemy_turn()
+			await foe_attack("")
+			r = await after_hit()
 		elif act.type == "item":
-			if act.item == "ofuda":
-				if B.trainer != null:
-					await say("You can't bond with another samurai's spirit!")
-					continue
-				if await throw_ofuda():
-					return "caught"
-				r = await enemy_turn()
-			elif act.item == "herb":
+			if D.items[act.item].get("offer", false):
+				await say("Save offerings for after the battle.")
+				B.turn -= 1
+				continue
+			if act.item == "herb":
 				var me: Dictionary = B.party[B.me]
+				var who := await choose([name_of(me), "YOU"], {"x": 70, "y": 50, "w": 90})
+				if who < 0:
+					B.turn -= 1
+					continue
 				G.bag.herb -= 1
-				me.hp = min(max_hp(me), me.hp + 20)
-				await say("You used a HERB on " + name_of(me) + ".")
-				await animate_hp("me")
-				r = await enemy_turn()
+				if who == 0:
+					me.hp = min(max_hp(me), me.hp + 20)
+					await say("You used a HERB on " + name_of(me) + ".")
+					await animate_hp("me")
+				else:
+					G.sam.hp = min(sam_max(), G.sam.hp + 20)
+					await say("You ate a HERB.")
+					await animate_hp("sam")
+				await foe_attack("")
+				r = await after_hit()
 		else:
+			B.show_aim = false
 			var me: Dictionary = B.party[B.me]
 			var ms := stat_of(me, "spd")
 			var fs := stat_of(B.enemy, "spd")
 			var me_first := ms > fs or (ms == fs and randf() < 0.5)
 			var order := ["me", "foe"] if me_first else ["foe", "me"]
 			for side in order:
-				await attack(side, act.move if side == "me" else enemy_move())
-				r = await after_hit()
-				if r != "":
-					break
+				if side == "me":
+					await my_attack(act.move)
+					r = await after_hit()
+					if r != "":
+						break
+					if act.stance == "strike":
+						await sam_strike()
+						r = await after_hit()
+						if r != "":
+							break
+				else:
+					await foe_attack(act.stance)
+					r = await after_hit()
+					if r != "":
+						break
 		if r == "win" or r == "lose":
 			return r
 	return ""
 
 
-func throw_ofuda() -> bool:
-	G.bag.ofuda -= 1
-	await say("You threw an OFUDA!")
-	for i in 25:
-		B.throw_t = i
+func calm_up() -> void:
+	B.calm = true
+	B.foe_sink = 40
+	B.show_foe = true
+	sfx("heal")
+	for i in 20:
+		B.foe_sink = 40 - (i + 1) * 2
 		await tick
-	B.throw_t = -1
+	B.foe_sink = 0
+
+
+func befriend() -> void:
 	var e: Dictionary = B.enemy
-	var p: float = float(SP(e.id).catch) * (1.25 - float(e.hp) / max_hp(e))
-	var ok := randf() < p
-	var shakes := 3 if ok else randi() % 3
-	B.ofuda = true
-	B.hud_foe = true
-	await wait(20)
-	for i in shakes:
-		B.ofuda_shake = true
-		sfx("shake")
-		await wait(20)
-		B.ofuda_shake = false
-		await wait(16)
-	if ok:
+	await calm_up()
+	await say(["The Blight fades from " + name_of(e) + ".", name_of(e) + " looks at you, curious."])
+	var offers := []
+	for k in D.items:
+		if D.items[k].get("offer", false) and int(G.bag.get(k, 0)) > 0:
+			offers.append(k)
+	if offers.is_empty():
+		await say(["You have nothing to offer it.", name_of(e) + " drifts away."])
+		return
+	var labels := []
+	for k in offers:
+		labels.append(pad(D.items[k].name, 8) + " ~" + str(G.bag[k]))
+	labels.append("LEAVE")
+	set_text(["Offer it something?"])
+	var c := await choose(labels, {"x": 70, "y": 30, "w": 90})
+	set_text(null)
+	if c < 0 or c >= offers.size():
+		await say(name_of(e) + " drifts away.")
+		return
+	var item: String = offers[c]
+	G.bag[item] -= 1
+	await say("You offered " + D.items[item].name + ".")
+	var loves: bool = SP(e.id).likes == item
+	if loves or randf() < float(D.befriend_chance):
 		sfx("catch")
 		flash = 6
 		await wait(6)
-		await say("You bonded with " + name_of(e) + "!")
-		e.hp = max(1, e.hp)
-		if G.party.size() < 6:
-			G.party.append(e)
-		else:
-			G.storage.append(e)
+		await say(name_of(e) + (" loves it!" if loves else " nibbles it."))
+		add_spirit(e)
+		await say(name_of(e) + " joined you!")
+		if not (e in G.party):
 			await say(name_of(e) + " went to rest at the shrine.")
-		return true
-	B.ofuda = false
-	await say(["Oh no! It broke free!", "Almost had it!", "So close!"][shakes])
-	return false
+	else:
+		await say([name_of(e) + " sniffs it...", "It drifts away into the trees."])
 
 
-func gain_exp(s: Dictionary) -> void:
+func gain_exp() -> void:
 	var base: int = int(SP(B.enemy.id).exp)
-	var gain := int(floor(base * B.enemy.lv / 7.0 * (1.5 if B.trainer != null else 1.0)))
-	await say(name_of(s) + " gained " + str(gain) + " EXP!")
-	var target: int = s.exp + gain
-	while s.exp < target:
-		var stepv: int = max(1, int((target - s.exp) / 12))
-		s.exp = min(target, s.exp + stepv)
+	var gain := int(floor(base * B.enemy.lv / 7.0 * (1.5 if B.kind != "wild" else 1.0)))
+	var active: Dictionary = B.party[B.me]
+	await say(name_of(active) + " gained " + str(gain) + " EXP!")
+	# the rest of the team learns by watching
+	for s in B.party:
+		if s != active and s.hp > 0:
+			s.exp += gain / 2
+			while s.exp >= exp_for(s.lv + 1) and s.lv < 100:
+				await level_up(s)
+	var target: int = active.exp + gain
+	while active.exp < target:
+		var stepv: int = max(1, int((target - active.exp) / 12))
+		active.exp = min(target, active.exp + stepv)
 		await tick
-		if s.exp >= exp_for(s.lv + 1) and s.lv < 100:
-			var old_max := max_hp(s)
-			s.lv += 1
-			s.hp += max_hp(s) - old_max
-			if B != null and B.party[B.me] == s:
-				B.me_hp = float(s.hp)
-			flash = 4
-			sfx("levelup")
-			await say(name_of(s) + " grew to level " + str(s.lv) + "!")
-			for pair in SP(s.id).learn:
-				if int(pair[0]) == s.lv:
-					await learn_move(s, pair[1])
+		if active.exp >= exp_for(active.lv + 1) and active.lv < 100:
+			await level_up(active)
+
+
+func level_up(s: Dictionary) -> void:
+	var old_max := max_hp(s)
+	var old_sam := sam_max()
+	s.lv += 1
+	s.hp += max_hp(s) - old_max
+	G.sam.hp += sam_max() - old_sam
+	if B != null and B.party[B.me] == s:
+		B.me_hp = float(s.hp)
+	if B != null:
+		B.sam_hp = float(G.sam.hp)
+	flash = 4
+	sfx("levelup")
+	await say(name_of(s) + " grew to level " + str(s.lv) + "!")
+	for pair in SP(s.id).learn:
+		if int(pair[0]) == s.lv:
+			await learn_move(s, pair[1])
 
 
 func learn_move(s: Dictionary, mid: String) -> void:
@@ -1578,43 +1955,64 @@ func title_screen() -> String:
 	return ""
 
 
+# The night the Blight came: a short scene you play, not a speech.
 func intro() -> void:
-	mode = "intro"
-	for i in 16:
-		fade = 1.0 - (i + 1) / 16.0
+	night = true
+	mode = "world"
+	bgm("")
+	region = region_at(player.y)
+	for i in 30:
+		fade = 1.0 - (i + 1) / 30.0
 		await tick
 	fade = 0.0
-	await say([
-		"ELDER SORA: Welcome, young samurai. I keep the shrine of KOMORI VILLAGE.",
-		"Spirits called yokai wander these lands. Bond with them, and walk the path of the five rings.",
-		"WATER beats FIRE, FIRE beats WIND, WIND beats EARTH, and EARTH beats WATER. VOID stands apart.",
-		"Three spirits rest at the shrine today. Choose one to walk beside you.",
-	])
-	mode = "starter"
-	STARTER.cur = 0
-	while true:
+	var hana := npc("villager")
+	var hx: int = hana.x
+	var hy: int = hana.y
+	await say("HANA: Wake up! The shrine is on fire!")
+	await npc_walk(hana, "right", 18 - hana.x, 2)
+	player.facing = "left"
+	await say("HANA: Purple fire fell from the sky. The elder says it's the Blight!")
+	await say("ELDER SORA: Stay back from the shrine! The five rings are broken!")
+	var bl := npc("blight")
+	sfx("bump")
+	await npc_walk(bl, "up", 1)
+	player.facing = "down"
+	sfx("encounter")
+	await say(["A Blighted lantern spirit drifts out of the smoke!", "You have no spirit to fight with..."])
+	flash = 10
+	sfx("catch")
+	await wait(20)
+	G.party.append(make_spirit(D.partner, int(D.partner_level)))
+	G.sam.hp = sam_max()
+	await say(["An amber fox leaps out of the flames!", "KOHAKU: Kon! Kon!"])
+	await battle({"enemy": make_spirit("chochinbo", 3), "kind": "intro"})
+	bl.hidden = true
+	heal_all()
+	await say("The lantern's purple glow fades. It floats away, calm again.")
+	await say(["ELDER SORA: That fox chose you. Its name is KOHAKU.",
+		"ELDER SORA: The Blight broke the five rings, and KAITO ran north with one.",
+		"ELDER SORA: Bring it back before the Blight takes hold of him."])
+	await say("HANA: Take these for the road!")
+	for k in D.gift_items:
+		G.bag[k] = int(G.bag.get(k, 0)) + int(D.gift_items[k])
+	sfx("chest")
+	await say(["You got 3 ONIGIRI, 2 INCENSE and 1 MOCHI.",
+		"HANA: Calmed spirits may join you if you offer food they like."])
+	for i in 30:
+		fade = (i + 1) / 30.0
 		await tick
-		if is_pressed("left"):
-			STARTER.cur = (STARTER.cur + 2) % 3
-		if is_pressed("right"):
-			STARTER.cur = (STARTER.cur + 1) % 3
-		if is_pressed("a"):
-			var id: String = D.starters[STARTER.cur]
-			await say(SP(id).name + ". " + SP(id).about)
-			if await yes_no("Walk with " + SP(id).name + "?"):
-				G.party.append(make_spirit(id, 5))
-				G.flags.starter = id
-				break
-	mode = "intro"
-	await say([
-		name_of(G.party[0]) + " is now your partner!",
-		"ELDER SORA: Take these OFUDA talismans. Throw one at a weakened wild spirit to bond with it.",
-		"You received 5 OFUDA and 2 HERBS.",
-		"Your old friend KAITO already left for the north road. Go after him, and rest here whenever you need.",
-	])
-	for i in 16:
-		fade = (i + 1) / 16.0
-		await tick
+	night = false
+	hana.x = hx
+	hana.y = hy
+	hana.facing = "down"
+	player.x = int(D.start.x)
+	player.y = int(D.start.y)
+	player.facing = "down"
+	region = region_at(player.y)
+	G.flags.intro_done = true
+	G.flags.respawn = [player.x, player.y]
+	bgm("village")
+	await wait(20)
 
 
 func main_loop() -> void:
@@ -1635,4 +2033,7 @@ func main_loop() -> void:
 			await tick
 		fade = 0.0
 		popup = {"text": region, "start": frame, "until": frame + 150}
+		if G.party.size() == 1 and G.flags.guardians.is_empty() and not G.flags.has("told_start"):
+			G.flags.told_start = true
+			await say(["KOHAKU sniffs the air.", "The road north starts past the fence. Talk to people for tips."])
 		await world_loop()

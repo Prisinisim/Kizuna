@@ -48,8 +48,10 @@ def game_data(tile_gfx):
         "tile_gfx": tile_gfx,
         "solid": [tile_id[t] for t in data.SOLID],
         "map": rows,
-        "route_last_row": data.ROUTE_LAST_ROW,
+        "regions": data.REGIONS,
         "start": data.START,
+        "intro_start": data.INTRO_START,
+        "field": data.FIELD,
         "signs": data.SIGNS,
         "doors": data.DOORS,
         "chests": data.CHESTS,
@@ -62,12 +64,15 @@ def game_data(tile_gfx):
         "chart": data.CHART,
         "moves": data.MOVES,
         "spirits": data.SPIRITS,
-        "starters": data.STARTERS,
+        "partner": data.PARTNER,
+        "partner_level": data.PARTNER_LEVEL,
         "wild": data.WILD,
         "encounter_chance": data.ENCOUNTER_CHANCE,
-        "rival_team": data.RIVAL_TEAM,
-        "rival_level": data.RIVAL_LEVEL,
-        "rival_rank": data.RIVAL_RANK,
+        "befriend_chance": data.BEFRIEND_CHANCE,
+        "kaito_team": data.KAITO_TEAM,
+        "samurai": data.SAMURAI,
+        "aim_at_you": data.AIM_AT_YOU,
+        "gift_items": data.GIFT_ITEMS,
         "gear": data.GEAR,
         "items": data.ITEMS,
         "start_items": data.START_ITEMS,
@@ -84,6 +89,7 @@ def main():
     font = art_hd.font_sheet()
     title = art_hd.title_scene()
     battle = art_hd.battle_scene()
+    samurai = art_hd.samurai_back()
     gd = game_data(tile_names)
     props_img, props_rects = art_3d.pack(art_3d.build_props())
     gd["props"] = props_rects
@@ -96,6 +102,7 @@ def main():
     font.save(os.path.join(out, "font.png"))
     title.save(os.path.join(out, "title.png"))
     battle.save(os.path.join(out, "battle.png"))
+    samurai.save(os.path.join(out, "samurai.png"))
     props_img.save(os.path.join(out, "props.png"))
     art_3d.house_side(3).save(os.path.join(out, "house_side.png"))
     art_3d.house_gable(3).save(os.path.join(out, "house_gable.png"))

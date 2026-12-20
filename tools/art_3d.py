@@ -266,6 +266,52 @@ def roof(cells_w, rows):
     return img
 
 
+def bramble():
+    cv = Canvas(24, 24)
+    thorn = ((150, 110, 160), (104, 70, 118), (62, 40, 76))
+    cv.ell(7, 15, 7, 7, thorn)
+    cv.ell(16, 13, 7, 8.5, thorn)
+    cv.ell(12, 6, 5, 4.5, thorn)
+    cv.ell(12, 19, 10, 4.5, thorn)
+    cv.shade()
+    for (x, y) in [(3, 11), (8, 8), (13, 3), (20, 8), (22, 14), (2, 18), (11, 13), (17, 18), (6, 21)]:
+        cv.px(x, y, C["paper"]); cv.px(x, y - 1, (196, 160, 226))
+    cv.outline()
+    return cv.image()
+
+
+def boulder():
+    cv = Canvas(24, 22)
+    cv.ell(12, 12, 11, 9.5, R["stone"])
+    cv.ell(9, 5, 6, 3, R["grass"])
+    cv.shade()
+    cv.hline(6, 9, 9, C["stone1"]); cv.hline(14, 18, 16, C["stone3"]); cv.px(16, 15, C["stone3"])
+    cv.outline()
+    return cv.image()
+
+
+def mist():
+    img = Image.new("RGBA", (32, 26), (0, 0, 0, 0))
+    puffs = [(9, 16, 8), (20, 14, 9), (15, 8, 7), (25, 19, 6), (6, 20, 5)]
+    for y in range(26):
+        for x in range(32):
+            best = min(((x - px) ** 2 + (y - py) ** 2) ** 0.5 - r for px, py, r in puffs)
+            if best < -3:
+                img.putpixel((x, y), (190, 164, 216, 255))
+            elif best < 0 and (x + y) % 2 == 0:
+                img.putpixel((x, y), (150, 120, 186, 255))
+    return img
+
+
+def stones():
+    cv = Canvas(16, 16)
+    cv.ell(5, 5, 4, 3, R["stone"])
+    cv.ell(11, 11, 4, 3, R["stone"])
+    cv.shade()
+    cv.outline()
+    return cv.image()
+
+
 def build_props():
     """Returns a list of (name, image) for the props atlas."""
     return [
@@ -274,6 +320,7 @@ def build_props():
         ("lantern", lantern()), ("sign", sign()), ("shrine", shrine()),
         ("fence", fence()), ("chest", chest(False)), ("chest_open", chest(True)),
         ("tuft0", tuft(1)), ("tuft1", tuft(2)), ("bubble", bubble()), ("shadow", shadow()),
+        ("bramble", bramble()), ("boulder", boulder()), ("mist", mist()), ("stones", stones()),
     ]
 
 

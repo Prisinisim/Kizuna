@@ -7,6 +7,7 @@ extends Node3D
 const TEX_TILES = preload("res://assets/tiles.png")
 const TEX_SPRITES = preload("res://assets/sprites.png")
 const TEX_PROPS = preload("res://assets/props.png")
+const TEX_SPIRITS = preload("res://assets/spirits.png")
 const TEX_SIDE = preload("res://assets/house_side.png")
 const TEX_GABLE = preload("res://assets/house_gable.png")
 const TEX_ROOF = preload("res://assets/house_roof.png")
@@ -32,6 +33,7 @@ var faded := []
 var player_spr: Card
 var npc_spr := {}
 var chest_spr := {}
+var obstacles := {}       # Vector2i -> {"node", "tile"}
 var bubble: Card
 var shadows := {}
 var holder: Node3D
@@ -99,6 +101,7 @@ func _build() -> void:
 	add_child(holder)
 	npc_spr = {}
 	chest_spr = {}
+	obstacles = {}
 	shadows = {}
 	_build_ground()
 	_build_props()
@@ -106,7 +109,10 @@ func _build() -> void:
 	player_spr = _person_sprite()
 	shadows["player"] = _shadow()
 	for n in game.world.npcs:
-		npc_spr[n.id] = _person_sprite()
+		if n.has("spirit"):
+			npc_spr[n.id] = _spirit_card(n.spirit, n.get("blighted", false))
+		else:
+			npc_spr[n.id] = _person_sprite()
 		shadows[n.id] = _shadow()
 	bubble = _prop_sprite("bubble")
 	bubble.visible = false
@@ -135,7 +141,7 @@ func _build_ground() -> void:
 						g = GFX.tallgrass
 					"flowers":
 						g = GFX.flowers
-					"water":
+					"water", "deepwater", "stones":
 						g = GFX["water%d_%d" % [phase, _water_mask(cx, cy)]]
 					"grass":
 						g = game.cell_gfx[cy][cx]
@@ -242,6 +248,23 @@ func _build_props() -> void:
 				var s := _prop_sprite("chest")
 				s.position = Vector3(cx + 0.5, 0, cy + 0.6)
 				chest_spr[Vector2i(cx, cy)] = s
+	# things your spirits can clear, and the stepping stones a water spirit raises
+	for cy in h:
+		for cx in w:
+			var t := _tile_type(cx, cy)
+			if t == "bramble" or t == "boulder" or t == "mist":
+				var c := _prop_sprite(t)
+				var hs := _hash(cx, cy)
+				c.position = Vector3(cx + 0.5 + (hs % 5 - 2) * 0.03, 0, cy + 0.55)
+				obstacles[Vector2i(cx, cy)] = {"node": c, "tile": t}
+			elif t == "deepwater" or t == "stones":
+				var sp := _sprite_base()
+				sp.texture = TEX_PROPS
+				var r: Array = game.D.props["stones"]
+				sp.region_rect = Rect2(r[0], r[1], r[2], r[3])
+				sp.rotation_degrees = Vector3(-90, 0, 0)
+				sp.position = Vector3(cx + 0.5, 0.02, cy + 0.5)
+				obstacles[Vector2i(cx, cy)] = {"node": sp, "tile": "stones"}
 
 
 func _build_houses() -> void:
@@ -378,6 +401,18 @@ func _prop_sprite(name: String) -> Card:
 	return c
 
 
+func _spirit_card(id: String, blighted: bool) -> Card:
+	var c := Card.new()
+	c.setup(TEX_SPIRITS, 40, 40, K)
+	var i: int = game.D.spirit_order.find(id)
+	c.show_frame(Rect2(i * 40, 0, 40, 40), false)
+	c.scale = Vector3(0.6, 0.6, 0.6)
+	if blighted:
+		c.mat.albedo_color = Color(0.86, 0.66, 1.0)
+	holder.add_child(c)
+	return c
+
+
 func _shadow() -> Sprite3D:
 	var s := _sprite_base()
 	s.texture = TEX_PROPS
@@ -413,7 +448,12 @@ func _update() -> void:
 			continue
 		var nx: float = n.x + 0.5 + n.ox / 16.0
 		var nz: float = n.y + 0.5 + n.oy / 16.0
-		_place_person(s, shadows[n.id], n.sprite, game.npc_frame(n), nx, nz + 0.05)
+		if n.has("spirit"):
+			var bob := sin(f * 0.08 + n.x) * 0.06
+			s.position = Vector3(nx, 0.05 + bob, nz + 0.05)
+			shadows[n.id].position = Vector3(nx, 0.015, nz + 0.03)
+		else:
+			_place_person(s, shadows[n.id], n.sprite, game.npc_frame(n), nx, nz + 0.05)
 		if n.bubble:
 			bubble.visible = true
 			bubble.position = Vector3(nx, 1.25 * K + 0.1, nz + 0.05)
@@ -421,6 +461,10 @@ func _update() -> void:
 		var opened: bool = game.world.map[key.y][key.x] == game.TID.chest_open
 		var r: Array = game.D.props["chest_open" if opened else "chest"]
 		chest_spr[key].show_frame(Rect2(r[0], r[1], r[2], r[3]), false)
+	for key in obstacles:
+		var o: Dictionary = obstacles[key]
+		var now: String = game.D.tiles[game.world.map[key.y][key.x]]
+		o.node.visible = now == o.tile
 	# things standing between the camera and the player turn see-through
 	for mi in faded:
 		mi.material_override = props_mat

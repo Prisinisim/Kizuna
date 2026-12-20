@@ -2,7 +2,17 @@
 
 © 2026 Prisinisim. All rights reserved.
 
-A handheld-style monster RPG made in Godot 4.3, with a DS-style 3D world to walk around in. Bond with yokai spirits, follow the five rings, and duel your rival KAITO.
+A handheld-style spirit RPG made in Godot 4.3, with a DS-style 3D world to walk around in.
+
+The night the village shrine burns, a purple Blight starts turning spirits wild. You are a young samurai with a fox spirit, KOHAKU, and you set out to win back the five ring shards before your rival KAITO does.
+
+## What makes it different
+
+- **You fight too.** Your samurai stands beside your spirit. Foes pick a target each turn, and you choose STRIKE, GUARD or COUNTER. If you fall, the battle is lost.
+- **Bond and Kizuna Strike.** Hits and good calls fill a BOND bar. When it's full, you and your spirit land a KIZUNA STRIKE together.
+- **Spirit tools.** Each ring opens the world: fire burns brambles, earth moves boulders, water raises stepping stones, wind blows away mist. Hidden chests wait behind them.
+- **Befriend, don't catch.** Calm a wild spirit, then offer it food. The one it likes always works.
+- **Guardians.** Blighted guardian spirits block each area. Free them and they join you.
 
 ## Play in a browser
 
@@ -29,7 +39,7 @@ The art, map and game data are made by the scripts in `tools/`. After changing `
 | Menu | START | Enter or Esc |
 | Fast text on or off | SELECT | Shift or Tab |
 
-The game saves when you pray at the shrine.
+The game saves when you pray at a shrine. Saves from the first version don't carry over.
 
 ## Credits
 

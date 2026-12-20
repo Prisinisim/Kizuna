@@ -18,7 +18,12 @@ const DATA = {
   "flowers",
   "lantern",
   "chest",
-  "chest_open"
+  "chest_open",
+  "bramble",
+  "boulder",
+  "mist",
+  "deepwater",
+  "stones"
  ],
  "tile_gfx": [
   "grass",
@@ -35,6 +40,9 @@ const DATA = {
   "lantern",
   "chest",
   "chest_open",
+  "bramble",
+  "boulder",
+  "mist",
   "path_0",
   "path_1",
   "path_2",
@@ -104,7 +112,11 @@ const DATA = {
   11,
   13,
   14,
-  15
+  15,
+  16,
+  17,
+  18,
+  19
  ],
  "map": [
   [
@@ -145,8 +157,8 @@ const DATA = {
    3,
    3,
    3,
-   2,
-   2,
+   3,
+   3,
    3,
    3,
    3,
@@ -162,11 +174,635 @@ const DATA = {
   [
    3,
    3,
+   3,
+   3,
+   3,
+   3,
+   0,
+   0,
+   13,
+   0,
+   0,
+   9,
+   0,
+   0,
+   13,
+   0,
+   0,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   3,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   12,
+   12,
+   12,
+   12,
+   0,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   0,
+   12,
+   12,
+   12,
+   12,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   4,
+   4,
+   4,
+   4,
+   0,
+   0,
+   0,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   0,
+   0,
+   0,
+   4,
+   4,
+   4,
+   4,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   19,
+   19,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   19,
+   19,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   19,
+   19,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   4,
+   4,
+   4,
+   4,
+   0,
+   0,
+   0,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   0,
+   0,
+   0,
+   4,
+   4,
+   4,
+   4,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   0,
+   0,
+   0,
+   0,
+   0,
+   1,
+   1,
+   1,
+   0,
+   2,
+   2,
+   0,
+   1,
+   1,
+   1,
+   0,
+   0,
+   0,
+   0,
+   0,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   17,
+   17,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   0,
+   2,
+   2,
+   0,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
    1,
    1,
    1,
    1,
    1,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   1,
+   1,
+   1,
+   1,
+   1,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   1,
+   1,
+   3,
+   3,
+   3,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   3,
+   3,
+   3,
+   1,
+   1,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   1,
+   1,
+   3,
+   14,
+   3,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   3,
+   0,
+   0,
+   0,
+   1,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   1,
+   1,
+   3,
+   17,
+   3,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   3,
+   0,
+   0,
+   0,
+   0,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   1,
+   1,
+   1,
+   0,
+   0,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   0,
+   0,
+   1,
+   1,
+   1,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   0,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   0,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   1,
+   1,
+   1,
+   1,
+   0,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   0,
+   1,
+   1,
+   1,
+   1,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   1,
+   1,
+   1,
+   1,
+   0,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   0,
+   1,
+   1,
+   1,
+   1,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   0,
+   0,
+   2,
+   2,
+   0,
+   0,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   12,
+   14,
+   12,
+   3,
+   3,
    0,
    0,
    0,
@@ -188,11 +824,11 @@ const DATA = {
   [
    3,
    3,
-   1,
-   1,
-   1,
-   1,
-   1,
+   18,
+   18,
+   18,
+   3,
+   3,
    0,
    0,
    0,
@@ -992,35 +1628,100 @@ const DATA = {
    3
   ]
  ],
- "route_last_row": 17,
+ "regions": [
+  {
+   "name": "RING SHRINE ISLE",
+   "from": 0,
+   "wild": ""
+  },
+  {
+   "name": "BAMBOO GROVE",
+   "from": 10,
+   "wild": "grove"
+  },
+  {
+   "name": "ROUTE 1",
+   "from": 26,
+   "wild": "route"
+  },
+  {
+   "name": "KOMORI VILLAGE",
+   "from": 42,
+   "wild": ""
+  }
+ ],
  "start": {
   "x": 11,
-  "y": 28,
+  "y": 52,
   "facing": "down"
  },
+ "intro_start": {
+  "x": 19,
+  "y": 47,
+  "facing": "down"
+ },
+ "field": {
+  "fire": {
+   "tile": "bramble",
+   "about": "BURNS BRAMBLES",
+   "hint": "Thick thorny brambles. A fire spirit could burn them away.",
+   "use": "burns the brambles away!"
+  },
+  "earth": {
+   "tile": "boulder",
+   "about": "MOVES BOULDERS",
+   "hint": "A huge mossy boulder. An earth spirit could shift it.",
+   "use": "shoulders the boulder aside!"
+  },
+  "water": {
+   "tile": "deepwater",
+   "about": "RAISES STONES",
+   "hint": "Old stepping stones sit just under the water. A water spirit could raise them.",
+   "use": "raises the stepping stones!"
+  },
+  "wind": {
+   "tile": "mist",
+   "about": "BLOWS AWAY MIST",
+   "hint": "A thick purple Blight mist. A strong wind could blow it away.",
+   "use": "blows the mist away!"
+  },
+  "sky": {
+   "tile": "",
+   "about": "SENSES THE BLIGHT",
+   "hint": "",
+   "use": ""
+  }
+ },
  "signs": {
-  "10,2": [
-   "NORTH: KAZE TOWN.",
-   "The road is still being built. Come back soon."
+  "10,26": [
+   "NORTH: BAMBOO GROVE.",
+   "Thorns have grown over the road since the Blight came."
   ],
-  "9,27": [
+  "9,51": [
    "KOMORI VILLAGE",
    "Where wandering spirits come to rest."
   ]
  },
  "doors": {
-  "4,22": [
+  "4,46": [
    "The door is shut.",
-   "Someone inside is humming a quiet song."
+   "HANA's family is sweeping up the ash inside."
   ],
-  "19,22": [
+  "19,46": [
    "Your home.",
-   "A note on the door says: Be brave, and be kind to the spirits."
+   "Your father's old practice sword still hangs by the door."
   ]
  },
  "chests": {
-  "19,10": {
+  "3,26": {
+   "gear": "kite_charm"
+  },
+  "7,16": {
    "gear": "bamboo_katana"
+  },
+  "19,34": {
+   "item": "mochi",
+   "n": 2
   }
  },
  "npcs": [
@@ -1028,47 +1729,96 @@ const DATA = {
    "id": "elder",
    "name": "ELDER SORA",
    "x": 13,
-   "y": 28,
+   "y": 52,
    "sprite": "elder",
    "facing": "down",
    "text": [
-    "Rest at the shrine whenever your spirits grow tired.",
-    "The shrine also keeps a record of your journey."
+    "ELDER SORA: Pray at the shrine to rest your spirits and record your journey.",
+    "Each spirit can help on the road. Look at your TEAM to see how."
    ]
   },
   {
    "id": "villager",
    "name": "HANA",
    "x": 8,
-   "y": 23,
+   "y": 47,
    "sprite": "villager",
    "facing": "down",
    "text": [
-    "Wild spirits hide in the tall grass north of the village.",
-    "Weaken one first, then throw an OFUDA to bond with it."
+    "HANA: A calmed spirit may stay with you if you offer it something it likes.",
+    "Kites love MOCHI, lanterns love INCENSE, and almost everyone loves ONIGIRI."
    ]
   },
   {
    "id": "fisher",
    "name": "OLD JUN",
    "x": 6,
-   "y": 11,
+   "y": 35,
    "sprite": "fisher",
    "facing": "left",
    "text": [
-    "The pond is quiet today.",
-    "They say a chest sits in the far grass to the east."
+    "OLD JUN: That purple fog by the old pond won't lift.",
+    "A good strong wind would clear it. Something shines inside..."
    ]
   },
   {
    "id": "rival",
    "name": "KAITO",
-   "x": 12,
-   "y": 5,
+   "x": 11,
+   "y": 3,
    "sprite": "rival",
    "facing": "down",
    "text": [
-    "KAITO: You again? Fine. Show me what your spirit can do!"
+    "KAITO: You followed me all the way here?"
+   ]
+  },
+  {
+   "id": "blight",
+   "name": "BLIGHT",
+   "x": 19,
+   "y": 49,
+   "spirit": "chochinbo",
+   "blighted": true,
+   "facing": "down",
+   "text": []
+  },
+  {
+   "id": "g_hinoko",
+   "name": "HINOKO",
+   "x": 20,
+   "y": 30,
+   "spirit": "hinoko",
+   "blighted": true,
+   "lv": 6,
+   "facing": "down",
+   "text": [
+    "A Blighted HINOKO crackles with purple fire!"
+   ]
+  },
+  {
+   "id": "g_tsuchimaru",
+   "name": "TSUCHIMARU",
+   "x": 17,
+   "y": 20,
+   "spirit": "tsuchimaru",
+   "blighted": true,
+   "lv": 8,
+   "facing": "down",
+   "text": [
+    "A Blighted TSUCHIMARU stomps the ground!"
+   ]
+  },
+  {
+   "id": "g_kappachi",
+   "name": "KAPPACHI",
+   "x": 16,
+   "y": 10,
+   "spirit": "kappachi",
+   "blighted": true,
+   "lv": 10,
+   "facing": "down",
+   "text": [
+    "A Blighted KAPPACHI rises from the river!"
    ]
   }
  ],
@@ -1088,11 +1838,13 @@ const DATA = {
   "left1"
  ],
  "spirit_order": [
+  "kohaku",
   "hinoko",
   "kappachi",
   "tsuchimaru",
   "takosuzume",
-  "chochinbo"
+  "chochinbo",
+  "kurohebi"
  ],
  "font": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:/()+%>vx ",
  "rings": [
@@ -1100,7 +1852,7 @@ const DATA = {
   "fire",
   "wind",
   "earth",
-  "void"
+  "sky"
  ],
  "chart": {
   "water": {
@@ -1119,31 +1871,49 @@ const DATA = {
    "water": 2,
    "wind": 0.5
   },
-  "void": {}
+  "sky": {}
  },
  "moves": {
   "headbutt": {
    "name": "HEADBUTT",
-   "ring": "void",
+   "ring": "sky",
    "power": 35,
    "acc": 100
   },
   "haunt": {
    "name": "HAUNT",
-   "ring": "void",
+   "ring": "sky",
    "power": 45,
    "acc": 100
   },
+  "foxfire": {
+   "name": "FOXFIRE",
+   "ring": "sky",
+   "power": 45,
+   "acc": 100
+  },
+  "moon_dash": {
+   "name": "MOON DASH",
+   "ring": "sky",
+   "power": 70,
+   "acc": 95
+  },
+  "blight_fang": {
+   "name": "BLIGHT FANG",
+   "ring": "sky",
+   "power": 70,
+   "acc": 95
+  },
   "glare": {
    "name": "GLARE",
-   "ring": "void",
+   "ring": "sky",
    "power": 0,
    "acc": 100,
    "effect": "foe_atk_down"
   },
   "focus": {
    "name": "FOCUS",
-   "ring": "void",
+   "ring": "sky",
    "power": 0,
    "acc": 100,
    "effect": "self_atk_up"
@@ -1205,6 +1975,40 @@ const DATA = {
   }
  },
  "spirits": {
+  "kohaku": {
+   "name": "KOHAKU",
+   "ring": "sky",
+   "hp": 48,
+   "atk": 52,
+   "def": 44,
+   "spd": 60,
+   "exp": 64,
+   "likes": "onigiri",
+   "awakens": "TENKO",
+   "learn": [
+    [
+     1,
+     "headbutt"
+    ],
+    [
+     1,
+     "glare"
+    ],
+    [
+     4,
+     "foxfire"
+    ],
+    [
+     9,
+     "focus"
+    ],
+    [
+     13,
+     "moon_dash"
+    ]
+   ],
+   "about": "A fox spirit with an amber tail. It chose you the night the shrine burned."
+  },
   "hinoko": {
    "name": "HINOKO",
    "ring": "fire",
@@ -1213,7 +2017,7 @@ const DATA = {
    "def": 40,
    "spd": 62,
    "exp": 62,
-   "catch": 0.4,
+   "likes": "onigiri",
    "awakens": "KAENONI",
    "learn": [
     [
@@ -1247,7 +2051,7 @@ const DATA = {
    "def": 58,
    "spd": 44,
    "exp": 62,
-   "catch": 0.4,
+   "likes": "onigiri",
    "awakens": "KAWATARO",
    "learn": [
     [
@@ -1281,7 +2085,7 @@ const DATA = {
    "def": 52,
    "spd": 38,
    "exp": 62,
-   "catch": 0.4,
+   "likes": "mochi",
    "awakens": "IWADANUKI",
    "learn": [
     [
@@ -1315,7 +2119,7 @@ const DATA = {
    "def": 36,
    "spd": 66,
    "exp": 50,
-   "catch": 0.8,
+   "likes": "mochi",
    "awakens": "TENKAZE",
    "learn": [
     [
@@ -1339,13 +2143,13 @@ const DATA = {
   },
   "chochinbo": {
    "name": "CHOCHINBO",
-   "ring": "void",
+   "ring": "sky",
    "hp": 42,
    "atk": 46,
    "def": 44,
    "spd": 50,
    "exp": 60,
-   "catch": 0.5,
+   "likes": "incense",
    "awakens": "OBAKECHOCHIN",
    "learn": [
     [
@@ -1362,55 +2166,138 @@ const DATA = {
     ]
    ],
    "about": "An old paper lantern that woke up after a hundred years."
-  }
- },
- "starters": [
-  "hinoko",
-  "kappachi",
-  "tsuchimaru"
- ],
- "wild": [
-  {
-   "spirit": "takosuzume",
-   "min": 2,
-   "max": 4,
-   "weight": 70
   },
+  "kurohebi": {
+   "name": "KUROHEBI",
+   "ring": "sky",
+   "hp": 60,
+   "atk": 52,
+   "def": 52,
+   "spd": 50,
+   "exp": 90,
+   "likes": "incense",
+   "awakens": "???",
+   "learn": [
+    [
+     1,
+     "headbutt"
+    ],
+    [
+     1,
+     "glare"
+    ],
+    [
+     6,
+     "haunt"
+    ],
+    [
+     10,
+     "blight_fang"
+    ]
+   ],
+   "about": "A serpent made of Blight. It whispers to anyone who wants power."
+  }
+ },
+ "partner": "kohaku",
+ "partner_level": 5,
+ "wild": {
+  "route": [
+   {
+    "spirit": "takosuzume",
+    "min": 2,
+    "max": 4,
+    "weight": 60
+   },
+   {
+    "spirit": "chochinbo",
+    "min": 3,
+    "max": 5,
+    "weight": 40
+   }
+  ],
+  "grove": [
+   {
+    "spirit": "takosuzume",
+    "min": 5,
+    "max": 7,
+    "weight": 40
+   },
+   {
+    "spirit": "chochinbo",
+    "min": 5,
+    "max": 7,
+    "weight": 35
+   },
+   {
+    "spirit": "hinoko",
+    "min": 6,
+    "max": 7,
+    "weight": 25
+   }
+  ]
+ },
+ "encounter_chance": 0.1,
+ "befriend_chance": 0.4,
+ "kaito_team": [
   {
-   "spirit": "chochinbo",
-   "min": 3,
-   "max": 5,
-   "weight": 30
+   "spirit": "kurohebi",
+   "lv": 11
   }
  ],
- "encounter_chance": 0.1,
- "rival_team": {
-  "hinoko": "kappachi",
-  "kappachi": "tsuchimaru",
-  "tsuchimaru": "takosuzume"
+ "samurai": {
+  "hp": 14,
+  "hp_per_lv": 2,
+  "def": 7,
+  "def_per_lv": 1,
+  "strike": 1,
+  "strike_per_lv": 0.5
  },
- "rival_level": 4,
- "rival_rank": 3,
+ "aim_at_you": {
+  "wild": 0.35,
+  "guardian": 0.4,
+  "duel": 0.45
+ },
+ "gift_items": {
+  "onigiri": 3,
+  "incense": 2,
+  "mochi": 1
+ },
  "gear": {
   "bamboo_katana": {
    "name": "BAMBOO KATANA",
    "rarity": "RARE",
-   "about": "Your team deals 10% more damage.",
-   "damage": 1.1
+   "about": "Your STRIKE hits 30% harder.",
+   "strike": 1.3
+  },
+  "kite_charm": {
+   "name": "KITE CHARM",
+   "rarity": "RARE",
+   "about": "Your BOND fills 30% faster.",
+   "bond": 1.3
   }
  },
  "items": {
-  "ofuda": {
-   "name": "OFUDA",
-   "about": "A paper talisman. Throw it to bond with a weak wild spirit."
-  },
   "herb": {
    "name": "HERB",
-   "about": "Restores 20 HP in battle."
+   "about": "Restores 20 HP to a spirit or to you, in battle."
+  },
+  "onigiri": {
+   "name": "ONIGIRI",
+   "about": "A rice ball. Offer it to a calmed spirit.",
+   "offer": true
+  },
+  "incense": {
+   "name": "INCENSE",
+   "about": "Sweet smoke. Lantern spirits love it.",
+   "offer": true
+  },
+  "mochi": {
+   "name": "MOCHI",
+   "about": "A soft rice cake. Kites and tanuki love it.",
+   "offer": true
   }
  },
  "start_items": {
-  "ofuda": 5,
   "herb": 2
  },
  "props": {
@@ -1450,50 +2337,74 @@ const DATA = {
    32,
    32
   ],
-  "sign": [
+  "mist": [
    182,
    0,
+   32,
+   26
+  ],
+  "bramble": [
+   215,
+   0,
+   24,
+   24
+  ],
+  "boulder": [
+   0,
+   49,
+   24,
+   22
+  ],
+  "sign": [
+   25,
+   49,
    16,
    20
   ],
   "fence": [
-   199,
-   0,
+   42,
+   49,
    16,
    16
   ],
   "chest": [
-   216,
-   0,
+   59,
+   49,
    16,
    16
   ],
   "chest_open": [
-   233,
-   0,
+   76,
+   49,
    16,
    16
   ],
   "bubble": [
-   0,
+   93,
+   49,
+   16,
+   16
+  ],
+  "stones": [
+   110,
    49,
    16,
    16
   ],
   "tuft0": [
-   17,
+   127,
    49,
    16,
    12
   ],
   "tuft1": [
-   34,
+   144,
    49,
    16,
    12
   ],
   "shadow": [
-   51,
+   161,
    49,
    16,
    8
@@ -1503,15 +2414,15 @@ const DATA = {
   {
    "x0": 3,
    "x1": 6,
-   "y0": 20,
-   "y1": 22,
+   "y0": 44,
+   "y1": 46,
    "door": 4
   },
   {
    "x0": 17,
    "x1": 20,
-   "y0": 20,
-   "y1": 22,
+   "y0": 44,
+   "y1": 46,
    "door": 19
   }
  ]

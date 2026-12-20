@@ -758,12 +758,118 @@ def spirit_chochinbo():
     return cv.image()
 
 
+def spirit_kohaku():
+    """The fox partner: amber coat, white chest, a tail with a flame tip."""
+    cv = Canvas(40, 40)
+    amber = ((255, 200, 120), (236, 146, 60), (170, 92, 40))
+    cv.ell(31, 22, 6, 10, amber, clip=lambda x, y: y <= 30)
+    cv.ell(32, 12, 4, 4.5, R["white"])
+    cv.ell(14, 35, 3.2, 2.4, amber)
+    cv.ell(24, 35, 3.2, 2.4, amber)
+    cv.ell(19, 28, 8.5, 7.5, amber)
+    cv.ell(19, 29.5, 4.5, 5, R["white"])
+    cv.poly([(9, 4), (16, 10), (9, 14)], amber)
+    cv.poly([(29, 4), (22, 10), (29, 14)], amber)
+    cv.ell(19, 16, 10.5, 8.5, amber)
+    cv.ell(19, 21, 5.5, 3.8, R["white"])
+    cv.shade()
+    cv.px(10, 7, C["pink2"]); cv.px(11, 9, C["pink2"]); cv.px(28, 7, C["pink2"]); cv.px(27, 9, C["pink2"])
+    cv.px(33, 9, C["gold1"]); cv.px(32, 8, C["gold1"]); cv.px(31, 11, C["gold1"])
+    cv.hline(17, 21, 10, C["red2"]); cv.px(19, 9, C["red2"]); cv.px(19, 11, C["red2"])  # forehead mark
+    cv.outline()
+    for ex in (13, 23):
+        cv.hline(ex, ex + 2, 16, C["ink"]); cv.px(ex + 1, 17, C["ink"]); cv.px(ex, 15, C["ink"])
+    cv.px(19, 20, C["ink"]); cv.px(18, 20, C["ink"]); cv.px(19, 22, C["ink"])
+    cv.px(14, 19, C["pink1"]); cv.px(24, 19, C["pink1"])
+    return cv.image()
+
+
+def spirit_kurohebi():
+    """A coiled serpent made of the Blight."""
+    cv = Canvas(40, 40)
+    body = ((150, 110, 190), (92, 62, 132), (52, 32, 82))
+    cv.ell(20, 33, 15, 5.5, body)
+    cv.ell(20, 26, 11, 5, body)
+    cv.ell(22, 19, 7, 5.5, body)
+    cv.ell(18, 10, 9, 6.5, body)
+    cv.poly([(9, 12), (5, 16), (12, 14)], body)
+    cv.shade()
+    for (x, y) in [(10, 33), (16, 35), (24, 34), (30, 32), (14, 26), (22, 27), (27, 25), (20, 19), (25, 20)]:
+        cv.px(x, y, (196, 160, 226)); cv.px(x + 1, y, (196, 160, 226))
+    cv.outline()
+    cv.hline(11, 13, 8, C["gold1"]); cv.px(12, 9, C["red2"])
+    cv.hline(20, 22, 8, C["gold1"]); cv.px(21, 9, C["red2"])
+    cv.hline(11, 23, 13, C["ink"])
+    cv.px(13, 14, C["paper"]); cv.px(21, 14, C["paper"])
+    cv.px(6, 17, C["red2"]); cv.px(5, 18, C["red2"]); cv.px(7, 18, C["red2"])
+    return cv.image()
+
+
+def samurai_back():
+    """You, seen from behind in battle, katana drawn. 32x40."""
+    cv = Canvas(32, 40)
+    cv.rect(9, 30, 14, 38, R["slate"])
+    cv.rect(17, 30, 22, 38, R["slate"])
+    cv.poly([(6, 18), (25, 18), (27, 32), (4, 32)], R["indigo"])
+    cv.ell(5, 23, 3, 5, R["indigo"])
+    cv.ell(26, 22, 3, 5, R["indigo"])
+    cv.ell(15.5, 11, 7.5, 7.5, R["hairk"])
+    cv.shade()
+    cv.hline(5, 26, 28, C["red2"]); cv.hline(5, 26, 29, C["red3"])
+    cv.px(15, 2, R["hairk"][1]); cv.px(16, 2, R["hairk"][1]); cv.px(15, 3, C["red2"]); cv.px(16, 3, C["red2"])
+    cv.vline(15, 6, 16, R["hairk"][2])
+    cv.px(8, 13, C["skin2"]); cv.px(23, 13, C["skin2"])
+    # katana held up to the right
+    for i in range(14):
+        cv.px(27 + i // 3, 22 - i, C["stone1"] if i % 2 else C["paper"])
+    cv.rect(26, 22, 28, 25, R["wood"], flat=True)
+    cv.hline(25, 29, 22, C["gold2"])
+    cv.ell(27, 26, 2, 2, R["skin"], flat=True)
+    cv.outline()
+    return cv.image()
+
+
+def bramble_tile():
+    cv = Canvas(16, 16)
+    thorn = ((150, 110, 160), (104, 70, 118), (62, 40, 76))
+    cv.ell(5, 9, 5, 5, thorn)
+    cv.ell(11, 8, 5, 5.5, thorn)
+    cv.ell(8, 12, 6, 3.5, thorn)
+    cv.shade()
+    for (x, y) in [(3, 6), (7, 4), (12, 4), (14, 8), (2, 11), (9, 9), (5, 13), (12, 12)]:
+        cv.px(x, y, C["paper"])
+    cv.outline()
+    return on_grass(cv, (2, 14, 14, 15))
+
+
+def boulder_tile():
+    cv = Canvas(16, 16)
+    cv.ell(8, 9, 7, 6, R["stone"])
+    cv.ell(6, 5, 3.5, 2, R["grass"])
+    cv.shade()
+    cv.px(5, 7, C["stone1"]); cv.px(6, 7, C["stone1"]); cv.hline(9, 11, 11, C["stone3"])
+    cv.outline()
+    return on_grass(cv, (2, 14, 14, 15))
+
+
+def mist_tile():
+    img = grass_tile(5)
+    for y in range(16):
+        for x in range(16):
+            d = ((x - 7.5) ** 2 + (y - 7.5) ** 2) ** 0.5
+            if (x + y) % 2 == 0 or d < 6:
+                img.putpixel((x, y), (178, 150, 206, 255) if d < 5 else (146, 116, 182, 255))
+    return img
+
+
 SPIRITS = {
+    "kohaku": spirit_kohaku,
     "hinoko": spirit_hinoko,
     "kappachi": spirit_kappachi,
     "tsuchimaru": spirit_tsuchimaru,
     "takosuzume": spirit_takosuzume,
     "chochinbo": spirit_chochinbo,
+    "kurohebi": spirit_kurohebi,
 }
 
 
@@ -933,6 +1039,9 @@ def build_tiles():
     tiles.append(("lantern", lantern_tile()))
     tiles.append(("chest", chest_tile(False)))
     tiles.append(("chest_open", chest_tile(True)))
+    tiles.append(("bramble", bramble_tile()))
+    tiles.append(("boulder", boulder_tile()))
+    tiles.append(("mist", mist_tile()))
     for i, t in enumerate(path_tiles()):
         tiles.append((f"path_{i}", t))
     for ph in (0, 1):
