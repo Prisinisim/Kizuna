@@ -9,7 +9,8 @@ The night the village shrine burns, a purple Blight starts turning spirits wild.
 ## What makes it different
 
 - **You fight too.** Your samurai stands beside your spirit. Foes pick a target each turn, and you choose STRIKE, GUARD or COUNTER. If you fall, the battle is lost.
-- **Bond and Kizuna Strike.** Hits and good calls fill a BOND bar. When it's full, you and your spirit land a KIZUNA STRIKE together.
+- **Bond and Kizuna Strike.** Hits and good calls fill a BOND bar in battle. When it's full, you and your spirit land a KIZUNA STRIKE together.
+- **Bond levels.** Each spirit also has a lasting BOND level (up to 10). It grows when you win fights together and when you share food from your BAG, and food a spirit likes counts double. Every level raises that spirit's stats by 3% and starts its BOND bar partly full.
 - **Spirit tools.** Each ring opens the world: fire burns brambles, earth moves boulders, water raises stepping stones, wind blows away mist. Hidden chests wait behind them.
 - **Befriend, don't catch.** Calm a wild spirit, then offer it food. The one it likes always works.
 - **Guardians.** Blighted guardian spirits block each area. Free them and they join you.

@@ -277,9 +277,48 @@ func SP(id: String) -> Dictionary:
 func stat_of(s: Dictionary, k: String) -> int:
 	var b: int = int(SP(s.id)[k])
 	var lv: int = int(s.lv)
+	var v: int
 	if k == "hp":
-		return int(floor(b * 2 * lv / 100.0)) + lv + 10
-	return int(floor(b * 2 * lv / 100.0)) + 5
+		v = int(floor(b * 2 * lv / 100.0)) + lv + 10
+	else:
+		v = int(floor(b * 2 * lv / 100.0)) + 5
+	var bl := bond_level(s)
+	if bl > 0:
+		v = int(floor(v * (1.0 + BOND_BOOST * bl)))
+	return v
+
+
+# A spirit's bond grows as you fight together and share food. Each level makes it stronger.
+const BOND_STEPS := [10, 25, 45, 70, 100, 135, 175, 220, 270, 325]
+const BOND_BOOST := 0.03
+
+
+func bond_level(s: Dictionary) -> int:
+	var bp: int = int(s.get("bp", 0))
+	var lv := 0
+	for need in BOND_STEPS:
+		if bp >= need:
+			lv += 1
+	return lv
+
+
+func bond_gain(s: Dictionary, n: int, quiet := false) -> void:
+	var old := bond_level(s)
+	var old_max := max_hp(s)
+	s.bp = int(s.get("bp", 0)) + n
+	var now := bond_level(s)
+	if now > old:
+		s.hp += max_hp(s) - old_max
+		if B != null and B.party.size() > B.me and B.party[B.me] == s:
+			B.me_hp = float(s.hp)
+		if quiet:
+			return
+		sfx("levelup")
+		flash = 3
+		await say([name_of(s) + "'s BOND rose to level " + str(now) + "!", "Its strength grew."])
+		if not G.flags.get("bond_tip", false):
+			G.flags.bond_tip = true
+			await say(["Bond grows when you fight together.", "Share food from your BAG to grow it faster. Food a spirit likes counts double."])
 
 
 func max_hp(s: Dictionary) -> int:
@@ -343,6 +382,7 @@ func has_save() -> bool:
 func _fix_spirit(s: Dictionary) -> void:
 	for k in ["lv", "exp", "hp"]:
 		s[k] = int(s[k])
+	s.bp = int(s.get("bp", 0))
 
 
 func load_game() -> bool:
@@ -939,6 +979,8 @@ func draw_summary() -> void:
 	text("HP  " + str(s.hp) + "/" + str(max_hp(s)), 60, 30)
 	text("ATK " + str(stat_of(s, "atk")) + "  DEF " + str(stat_of(s, "def")), 60, 40)
 	text("SPD " + str(stat_of(s, "spd")), 60, 50)
+	var bl := bond_level(s)
+	text("BOND " + str(bl), 112, 50)
 	text("NEXT LEVEL: " + str(max(0, exp_for(s.lv + 1) - s.exp)) + " EXP", 8, 62)
 	for i in s.moves.size():
 		var mv: Dictionary = D.moves[s.moves[i]]
@@ -1748,9 +1790,38 @@ func bag_view(in_battle: bool) -> String:
 		var it: Dictionary = D.items[id]
 		if it.has("heal") or it.get("revive", false):
 			await use_item(id, false)
+		elif it.get("offer", false):
+			await share_food(id)
 		else:
 			await say(it.about)
 	return ""
+
+
+# Sharing food outside battle grows a spirit's bond. Food it likes counts double.
+func share_food(id: String) -> void:
+	var it: Dictionary = D.items[id]
+	var labels := []
+	for s in G.party:
+		labels.append(pad(name_of(s), 10) + " BOND " + str(bond_level(s)))
+	set_text(["Share the " + it.name + " with?"])
+	var c := await choose(labels, {"x": 34, "y": 0, "w": 126})
+	set_text(null)
+	if c < 0:
+		return
+	var s: Dictionary = G.party[c]
+	G.bag[id] -= 1
+	if int(G.bag[id]) <= 0:
+		G.bag.erase(id)
+	var loves: bool = SP(s.id).likes == id
+	sfx("chest")
+	if loves:
+		await say(name_of(s) + " gobbles the " + it.name + " happily!")
+	else:
+		await say(name_of(s) + " eats the " + it.name + ".")
+	var before := int(s.get("bp", 0))
+	await bond_gain(s, 6 if loves else 3)
+	if bond_level(s) < BOND_STEPS.size() and bond_level({"bp": before, "id": s.id}) == bond_level(s):
+		await say("You feel a little closer.")
 
 
 # Herbs, salves and bells work in the field and in battle.
@@ -2237,6 +2308,9 @@ func battle(opts: Dictionary) -> String:
 		"last_action": 0, "last_move": 0, "last_stance": 0, "foe_blink": false, "me_blink": false, "sam_blink": false,
 		"shake": 0, "foe_lunge": 0, "me_lunge": 0, "sam_lunge": 0, "foe_sink": 0, "me_sink": 0,
 	}
+	var bl0 := bond_level(G.party[first])
+	B.bond = bl0 * 4
+	B.bond_show = float(B.bond)
 	await battle_intro()
 	mode = "battle"
 	for i in 24:
@@ -2462,6 +2536,7 @@ func my_attack(move_id: String) -> void:
 		B.bond = 0
 		B.bond_show = 0.0
 		B.bond_told = false
+		await bond_gain(me, 4, true)
 		await say(name_of(me) + " fuses into your blade!")
 		for i in 3:
 			flash = 6
@@ -2583,6 +2658,11 @@ func after_hit() -> String:
 		await say(foe_label() + " was beaten!")
 		B.hud_foe = false
 		await gain_exp()
+		var fighter: Dictionary = B.party[B.me]
+		for s2 in B.party:
+			if s2 != fighter and s2.hp > 0:
+				await bond_gain(s2, 1, true)
+		await bond_gain(fighter, 3)
 		if B.foe_i + 1 < B.team.size():
 			await next_foe()
 			return "fainted"
