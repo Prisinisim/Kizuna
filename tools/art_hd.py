@@ -1052,3 +1052,308 @@ def build_tiles():
     for i, t in enumerate(roof_tiles(True)):
         tiles.append((f"roof_edge_{i}", t))
     return tiles
+
+
+# ================================================================ v3: indoor tiles, new people, new spirits
+def _tile(fn):
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 255))
+    for y in range(16):
+        for x in range(16):
+            c = fn(x, y)
+            img.putpixel((x, y), c + (255,))
+    return img
+
+
+def floor_tile():
+    def f(x, y):
+        plank = y // 4
+        seam = (x + plank * 6) % 16 == 0
+        if y % 4 == 3:
+            return C["wood3"]
+        if seam:
+            return C["wood3"]
+        if (x * 7 + y * 3 + plank) % 11 == 0:
+            return C["wood2"]
+        return C["wood1"] if y % 4 == 0 else (190, 128, 76)
+    return _tile(f)
+
+
+def tatami_tile():
+    rush1, rush2, rush3 = (214, 206, 140), (190, 180, 112), (150, 140, 84)
+    def f(x, y):
+        if y <= 1 or y >= 14:
+            return (52, 82, 64) if y in (0, 15) else (74, 112, 86)   # cloth border
+        if x == 0:
+            return rush3
+        return rush1 if (y + x // 8) % 2 == 0 else rush2
+    return _tile(f)
+
+
+def iwall_tile():
+    def f(x, y):
+        if y >= 13:
+            return C["wood2"] if y < 15 else C["wood3"]
+        if y <= 1:
+            return C["wood3"] if y == 0 else C["wood2"]
+        if x in (0, 15) or x == 8:
+            return C["wood2"]
+        if y in (5, 9):
+            return C["wood2"]
+        return C["paper"] if (x + y) % 7 else C["cream"]
+    return _tile(f)
+
+
+def counter_tile():
+    def f(x, y):
+        if y <= 4:
+            return C["wood1"] if y == 1 else (C["wood3"] if y in (0, 4) else (190, 128, 76))
+        if y >= 14:
+            return C["wood3"]
+        if x in (0, 7, 8, 15):
+            return C["wood3"]
+        return C["wood2"]
+    return _tile(f)
+
+
+def mat_tile():
+    def f(x, y):
+        base = floor_tile().getpixel((x, y))[:3]
+        if 1 <= x <= 14 and 2 <= y <= 13:
+            if x in (1, 14) or y in (2, 13):
+                return C["red3"]
+            return C["red2"] if (x + y) % 4 else C["red1"]
+        return base
+    return _tile(f)
+
+
+def shelf_tile():
+    jars = [C["indigo2"], C["teal2"], C["gold2"], C["red2"], C["plum2"], C["paper"]]
+    def f(x, y):
+        if x in (0, 15) or y in (0, 7, 15):
+            return C["wood3"]
+        row = 0 if y < 7 else 1
+        slot = x // 3
+        top = 2 if row == 0 else 9
+        if top <= y <= top + 4 and x % 3 != 0:
+            col = jars[(slot + row * 2) % len(jars)]
+            return col
+        return C["wood2"]
+    return _tile(f)
+
+
+def scroll_tile():
+    def f(x, y):
+        wall = iwall_tile().getpixel((x, y))[:3]
+        if 4 <= x <= 11 and y in (2, 13):
+            return C["wood3"]
+        if 5 <= x <= 10 and 3 <= y <= 12:
+            if x in (5, 10):
+                return C["sand1"]
+            if 7 <= x <= 8 and 4 <= y <= 10 and (y % 3 != 0):
+                return C["ink"]
+            if x == 7 and y == 11:
+                return C["red2"]
+            return C["paper"]
+        return wall
+    return _tile(f)
+
+
+def pool_tile(phase=0):
+    def f(x, y):
+        if (x + y * 2 + phase * 3) % 9 == 0:
+            return C["water1"]
+        if (x * 3 + y + phase) % 13 == 0:
+            return (230, 244, 250)       # steam glints
+        return C["water2"] if (y + x // 4) % 3 else (124, 196, 236)
+    return _tile(f)
+
+
+def rock_tile():
+    def f(x, y):
+        d = abs(x - 7.5) + abs(y - 7.5)
+        if (x * 5 + y * 3) % 7 == 0:
+            return C["stone3"]
+        if y >= 12:
+            return C["stone4"]
+        return C["stone2"] if d > 5 else C["stone1"]
+    return _tile(f)
+
+
+def pillar_tile():
+    def f(x, y):
+        floor = floor_tile().getpixel((x, y))[:3]
+        if 4 <= x <= 11:
+            if y >= 14:
+                return C["stone3"]
+            if x == 4:
+                return C["red1"]
+            if x == 11:
+                return C["red3"]
+            return C["red2"]
+        if (3 <= x <= 12) and y >= 14:
+            return C["stone2"]
+        return floor
+    return _tile(f)
+
+
+PEOPLE_STYLE.update({
+    "guard": {"hair": R["hairk"], "cloth": R["slate"], "pants": R["dark"], "belt": C["gold2"], "hat": True},
+    "master": {"hair": R["white"], "cloth": R["paper"], "pants": R["indigo"], "belt": C["ink"],
+               "topknot": True, "beard": True},
+    "ronin": {"hair": R["hairk"], "cloth": R["tan"], "pants": R["slate"], "belt": C["ink"], "spiky": True},
+    "student": {"hair": R["hairb"], "cloth": R["paper"], "pants": R["indigo"], "belt": C["indigo2"],
+                "topknot": True},
+    "keeper": {"hair": R["hairk"], "cloth": R["teal"], "pants": R["teal"], "belt": C["paper"], "bun": True},
+    "merchant": {"hair": R["hairb"], "cloth": R["gold"], "pants": R["wood"], "belt": C["red2"]},
+    "monk": {"hair": R["skin"], "cloth": R["gold"], "pants": R["red"], "belt": C["red3"]},
+})
+PEOPLE_ORDER += ["guard", "master", "ronin", "student", "keeper", "merchant", "monk"]
+
+
+def spirit_ishikoma():
+    """A little stone dog, moss on its back."""
+    cv = Canvas(40, 40)
+    cv.ell(31, 24, 4, 3, R["stone"])
+    cv.ell(13, 35, 3.5, 2.4, R["stone"]); cv.ell(25, 35, 3.5, 2.4, R["stone"])
+    cv.ell(20, 28, 11, 8, R["stone"])
+    cv.ell(20, 21, 9, 3, R["leaf"])
+    cv.poly([(9, 6), (15, 9), (11, 15)], R["stone"])
+    cv.poly([(31, 6), (25, 9), (29, 15)], R["stone"])
+    cv.ell(20, 15, 10, 8, R["stone"])
+    cv.ell(20, 19.5, 5, 3.4, R["paper"])
+    cv.shade()
+    for (x, y) in [(14, 27), (24, 29), (19, 31), (27, 25)]:
+        cv.hline(x, x + 2, y, C["stone3"])
+    cv.px(17, 20, C["leaf5"]); cv.px(23, 20, C["leaf5"])
+    cv.hline(16, 24, 22, C["red2"])
+    cv.outline()
+    eye(cv, 14, 13, 3); eye(cv, 24, 13, 3)
+    cv.px(19, 18, C["ink"]); cv.px(20, 18, C["ink"])
+    return cv.image()
+
+
+def spirit_toribi():
+    """A bird of ember feathers with a flame crest."""
+    cv = Canvas(40, 40)
+    cv.poly([(4, 18), (14, 22), (10, 30)], R["red"])
+    cv.poly([(36, 18), (26, 22), (30, 30)], R["red"])
+    cv.poly([(16, 32), (20, 39), (24, 32)], R["gold"])
+    cv.ell(20, 25, 9, 9, R["red"])
+    cv.ell(20, 27, 5.5, 6, R["gold"])
+    cv.ell(20, 13, 7.5, 7, R["red"])
+    cv.poly([(18, 7), (16, 1), (21, 5), (24, 0), (23, 7)], R["gold"])
+    cv.poly([(18, 15), (22, 15), (20, 19)], R["gold"])
+    cv.shade()
+    cv.px(17, 2, C["paper"]); cv.px(23, 1, C["paper"])
+    for y in (25, 28, 31):
+        cv.hline(18, 22, y, C["gold3"])
+    cv.outline()
+    eye(cv, 15, 11, 3); eye(cv, 23, 11, 3)
+    return cv.image()
+
+
+def spirit_namazubo():
+    """A round catfish with long whiskers and a lily pad hat."""
+    cv = Canvas(40, 40)
+    cv.poly([(32, 26), (39, 20), (39, 33)], R["water"])
+    cv.ell(19, 26, 14, 10, R["water"])
+    cv.ell(17, 30, 9, 5, R["paper"])
+    cv.ell(16, 13, 8, 3, R["leaf"])
+    cv.ell(22, 18, 3, 3, R["water"])
+    cv.shade()
+    for (x, y) in [(24, 21), (28, 24), (26, 28), (30, 30)]:
+        cv.px(x, y, C["water1"])
+    cv.px(14, 12, C["grass1"]); cv.px(15, 12, C["grass1"]); cv.px(19, 14, C["pink2"])
+    cv.outline()
+    eye(cv, 11, 21, 3); eye(cv, 20, 21, 3)
+    cv.hline(13, 19, 27, C["ink"])
+    for i in range(6):
+        cv.px(11 - i, 27 + (i // 2), C["ink"]); cv.px(21 + i, 27 + (i // 2), C["ink"])
+    return cv.image()
+
+
+def spirit_kamaita():
+    """A wind weasel with sickle tails."""
+    cv = Canvas(40, 40)
+    fur = ((236, 236, 220), (190, 196, 180), (126, 136, 126))
+    cv.poly([(26, 26), (39, 12), (34, 26)], R["stone"])
+    cv.poly([(28, 32), (39, 30), (30, 36)], R["stone"])
+    cv.ell(19, 28, 9, 7, fur)
+    cv.ell(13, 36, 3, 2, fur); cv.ell(24, 36, 3, 2, fur)
+    cv.poly([(9, 8), (14, 11), (10, 15)], fur)
+    cv.poly([(27, 8), (22, 11), (26, 15)], fur)
+    cv.ell(18, 17, 9, 7, fur)
+    cv.ell(18, 21, 4.5, 2.8, R["paper"])
+    cv.shade()
+    cv.hline(33, 37, 17, C["stone1"]); cv.hline(31, 35, 31, C["stone1"])
+    for (x, y) in [(13, 25), (21, 30), (25, 26)]:
+        cv.hline(x, x + 2, y, C["teal2"])
+    cv.outline()
+    eye(cv, 13, 15, 3); eye(cv, 21, 15, 3)
+    cv.px(18, 20, C["ink"]); cv.px(17, 22, C["ink"]); cv.px(19, 22, C["ink"])
+    return cv.image()
+
+
+def spirit_tsukiusa():
+    """The moon rabbit guardian of the sky castle."""
+    cv = Canvas(40, 40)
+    cv.ell(20, 20, 18, 18, ((236, 232, 255), (210, 204, 244), (176, 168, 226)), flat=True)
+    cv.ell(15, 7, 3, 7, R["white"]); cv.ell(25, 7, 3, 7, R["white"])
+    cv.ell(15, 7, 1.4, 5, R["pink"]); cv.ell(25, 7, 1.4, 5, R["pink"])
+    cv.ell(20, 29, 9, 8, R["white"])
+    cv.ell(14, 36, 3.5, 2, R["white"]); cv.ell(26, 36, 3.5, 2, R["white"])
+    cv.ell(20, 18, 8.5, 7, R["white"])
+    cv.ell(20, 30, 4.5, 4, R["gold"])
+    cv.shade()
+    cv.px(20, 12, C["gold1"]); cv.px(19, 13, C["gold1"]); cv.px(21, 13, C["gold1"]); cv.px(20, 14, C["gold1"])
+    cv.outline()
+    eye(cv, 15, 17, 3); eye(cv, 23, 17, 3)
+    cv.px(20, 21, C["pink2"]); cv.px(13, 21, C["pink1"]); cv.px(27, 21, C["pink1"])
+    return cv.image()
+
+
+def spirit_magatsu():
+    """The heart of the Blight: a storm mask with a cracked jewel."""
+    cv = Canvas(40, 40)
+    body = ((150, 110, 190), (92, 62, 132), (52, 32, 82))
+    cv.ell(20, 22, 19, 17, ((70, 46, 102), (52, 32, 82), (30, 18, 50)), flat=True)
+    cv.poly([(2, 10), (12, 14), (6, 22)], body)
+    cv.poly([(38, 10), (28, 14), (34, 22)], body)
+    cv.poly([(10, 4), (16, 10), (12, 2)], R["gold"])
+    cv.poly([(30, 4), (24, 10), (28, 2)], R["gold"])
+    cv.ell(20, 20, 12, 13, R["paper"])
+    cv.ell(20, 9, 3, 3, R["red"])
+    cv.shade()
+    cv.vline(20, 6, 12, C["ink"]); cv.px(21, 8, C["ink"])
+    for y in (27, 29):
+        cv.hline(14, 26, y, C["red3"])
+    cv.outline()
+    for ex in (13, 23):
+        cv.rect(ex, 16, ex + 3, 19, ((255, 230, 120),) * 3, flat=True)
+        cv.hline(ex, ex + 3, 15, C["ink"])
+        cv.px(ex + 1, 17, C["red3"]); cv.px(ex + 2, 17, C["red3"])
+    cv.hline(16, 24, 24, C["ink"])
+    for x in (16, 18, 20, 22, 24):
+        cv.px(x, 25, C["paper"])
+    return cv.image()
+
+
+SPIRITS.update({
+    "ishikoma": spirit_ishikoma,
+    "toribi": spirit_toribi,
+    "namazubo": spirit_namazubo,
+    "kamaita": spirit_kamaita,
+    "tsukiusa": spirit_tsukiusa,
+    "magatsu": spirit_magatsu,
+})
+
+_build_tiles_v2 = build_tiles
+
+
+def build_tiles():
+    tiles = _build_tiles_v2()
+    tiles += [("floor", floor_tile()), ("tatami", tatami_tile()), ("iwall", iwall_tile()),
+              ("counter", counter_tile()), ("mat", mat_tile()), ("shelf", shelf_tile()),
+              ("scroll", scroll_tile()), ("pool", pool_tile(0)), ("rock", rock_tile()),
+              ("pillar", pillar_tile())]
+    return tiles

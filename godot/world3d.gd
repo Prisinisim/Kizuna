@@ -62,7 +62,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if game == null or game.world.is_empty():
+	if game == null or game.world.is_empty() or game.world.indoor:
 		return
 	if not is_same(built_for, game.world):
 		_build()
@@ -269,13 +269,13 @@ func _build_props() -> void:
 
 func _build_houses() -> void:
 	var i := 0
-	for hz in game.D.houses:
+	for hz in game.world.houses:
 		var x0: float = hz.x0
 		var x1: float = hz.x1 + 1
 		var z0: float = hz.y0
 		var z1: float = hz.y1 + 1
 		var zm := (z0 + z1) / 2.0
-		var front_tex: Texture2D = load("res://assets/house_front%d.png" % i)
+		var front_tex: Texture2D = load("res://assets/house_front_%s_%d.png" % [game.world.area, i])
 		i += 1
 		# front wall
 		var st := SurfaceTool.new()

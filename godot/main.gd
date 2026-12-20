@@ -283,7 +283,7 @@ func _draw() -> void:
 	# the game screen itself
 	var screen: Rect2 = L.screen
 	draw_rect(screen.grow(maxf(1.0, s * 0.5)), INK)
-	if game.mode == "world":
+	if game.mode == "world" and game.use_3d():
 		draw_texture_rect(viewport3d.get_texture(), screen, false)
 	draw_texture_rect(viewport.get_texture(), screen, false)
 	# labels under the screen

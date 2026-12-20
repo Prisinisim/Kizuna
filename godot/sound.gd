@@ -9,6 +9,42 @@ var music_player: AudioStreamPlayer
 var sfx := {}
 var songs := {}
 var current_song := ""
+var music_level := 7     # 0 to 10, from the OPTIONS menu
+var sound_level := 7
+var muted := false       # the game is in the background
+
+
+func set_levels(m: int, s: int) -> void:
+	music_level = clampi(m, 0, 10)
+	sound_level = clampi(s, 0, 10)
+	_apply()
+
+
+func _db(level: int, loud: float) -> float:
+	if level <= 0:
+		return -80.0
+	return loud + linear_to_db(level / 7.0)
+
+
+func _apply() -> void:
+	if music_player == null:
+		return
+	music_player.volume_db = _db(music_level, -14.0)
+	for p in sfx_players:
+		p.volume_db = _db(sound_level, -8.0)
+	AudioServer.set_bus_mute(0, muted)
+
+
+# When the tab or app goes to the background, everything goes quiet.
+# On the web page, the page's own script also suspends audio when the tab is hidden.
+func _notification(what: int) -> void:
+	var web := OS.has_feature("web")
+	if what == NOTIFICATION_APPLICATION_PAUSED or (what == NOTIFICATION_APPLICATION_FOCUS_OUT and not web):
+		muted = true
+		_apply()
+	elif what == NOTIFICATION_APPLICATION_RESUMED or (what == NOTIFICATION_APPLICATION_FOCUS_IN and not web):
+		muted = false
+		_apply()
 
 
 func _ready() -> void:
@@ -22,10 +58,11 @@ func _ready() -> void:
 	add_child(music_player)
 	_make_sfx()
 	_make_songs()
+	_apply()
 
 
 func play(name: String) -> void:
-	if not sfx.has(name):
+	if not sfx.has(name) or sound_level <= 0:
 		return
 	for p in sfx_players:
 		if not p.playing:
@@ -166,3 +203,40 @@ func _make_songs() -> void:
 		 43, 43, 55, 43, 43, 55, 43, 55, 45, 45, 57, 45, 45, 57, 45, 57,
 		 41, 41, 53, 41, 41, 53, 41, 53, 43, 43, 55, 43, 43, 55, 43, 55,
 		 45, 45, 57, 45, 48, 48, 60, 48, 43, 43, 55, 43, 45, 45, 57, 45], 0.5)
+
+	songs.town = _song(120.0,
+		[72, -1, 76, -1, 79, 77, 76, -1, 74, -1, 77, -1, 76, -1, 72, -1,
+		 69, -1, 72, 74, 76, -1, 74, 72, 74, -1, 67, -1, 72, -1, -1, 0,
+		 72, -1, 76, -1, 79, 81, 79, -1, 77, -1, 76, 74, 72, -1, 74, -1,
+		 76, -1, 74, 72, 69, -1, 71, -1, 72, -1, -1, -1, 0, -1, -1, 0],
+		[48, -1, 55, -1, 52, -1, 55, -1, 50, -1, 53, -1, 48, -1, 55, -1,
+		 45, -1, 52, -1, 48, -1, 52, -1, 43, -1, 50, -1, 48, -1, 43, -1,
+		 48, -1, 55, -1, 53, -1, 57, -1, 50, -1, 53, -1, 52, -1, 55, -1,
+		 45, -1, 50, -1, 43, -1, 47, -1, 48, -1, 55, -1, 48, -1, -1, -1], 0.5)
+	songs.route = _song(132.0,
+		[76, -1, 74, 76, 79, -1, 76, -1, 74, 72, 74, -1, 69, -1, -1, 0,
+		 72, -1, 74, 76, 79, -1, 81, -1, 79, -1, 76, 74, 76, -1, -1, 0,
+		 81, -1, 79, 81, 84, -1, 81, -1, 79, 76, 79, -1, 74, -1, -1, 0,
+		 76, 79, 81, 79, 76, -1, 74, -1, 72, -1, 74, -1, 76, -1, -1, 0],
+		[45, 52, 57, 52, 45, 52, 57, 52, 43, 50, 55, 50, 45, 52, 57, 52,
+		 41, 48, 53, 48, 43, 50, 55, 50, 45, 52, 57, 52, 45, 52, 57, 52,
+		 41, 48, 53, 48, 43, 50, 55, 50, 40, 47, 52, 47, 45, 52, 57, 52,
+		 41, 48, 53, 48, 43, 50, 55, 50, 45, 52, 57, 52, 45, -1, -1, -1])
+	songs.dojo = _song(100.0,
+		[69, -1, -1, 72, 74, -1, 76, -1, 74, -1, 72, -1, 69, -1, -1, 0,
+		 67, -1, -1, 69, 72, -1, 74, -1, 72, -1, 69, -1, 67, -1, -1, 0,
+		 69, -1, 76, -1, 74, -1, 72, 74, 76, -1, 79, -1, 76, -1, -1, 0,
+		 74, -1, 72, -1, 69, -1, 67, -1, 69, -1, -1, -1, 0, -1, -1, 0],
+		[45, -1, 45, -1, 45, -1, 52, -1, 43, -1, 43, -1, 50, -1, 43, -1,
+		 41, -1, 41, -1, 48, -1, 41, -1, 43, -1, 50, -1, 43, -1, 50, -1,
+		 45, -1, 52, -1, 45, -1, 52, -1, 48, -1, 55, -1, 48, -1, 55, -1,
+		 43, -1, 50, -1, 41, -1, 48, -1, 45, -1, 52, -1, 45, -1, -1, -1])
+	songs.boss = _song(168.0,
+		[69, 70, 69, 67, 69, -1, 76, -1, 75, 74, 75, 74, 72, -1, 70, -1,
+		 69, 70, 69, 67, 69, -1, 77, -1, 76, 74, 72, 70, 69, -1, -1, 0,
+		 81, -1, 80, 81, 84, -1, 81, -1, 80, -1, 77, -1, 76, -1, 74, -1,
+		 76, 77, 76, 74, 72, 70, 69, 67, 69, -1, 64, -1, 69, -1, -1, 0],
+		[45, 45, 45, 57, 45, 45, 45, 57, 46, 46, 46, 58, 46, 46, 46, 58,
+		 45, 45, 45, 57, 45, 45, 45, 57, 41, 41, 41, 53, 40, 40, 40, 52,
+		 45, 45, 45, 57, 45, 45, 45, 57, 44, 44, 44, 56, 44, 44, 44, 56,
+		 41, 41, 41, 53, 43, 43, 43, 55, 40, 40, 40, 52, 45, 45, 45, 57], 0.5)

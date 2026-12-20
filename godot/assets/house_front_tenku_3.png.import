@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://k2mgd806whil"
-path="res://.godot/imported/house_front0.png-6775549c7acebf9ab9dee30407d75d80.ctex"
+uid="uid://b48kgb03fmbmg"
+path="res://.godot/imported/house_front_tenku_3.png-f419acaf3f6d5f9ed1f8de7b7c11f064.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/house_front0.png"
-dest_files=["res://.godot/imported/house_front0.png-6775549c7acebf9ab9dee30407d75d80.ctex"]
+source_file="res://assets/house_front_tenku_3.png"
+dest_files=["res://.godot/imported/house_front_tenku_3.png-f419acaf3f6d5f9ed1f8de7b7c11f064.ctex"]
 
 [params]
 
@@ -31,4 +31,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

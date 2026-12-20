@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cnee2vtt5cu10"
-path="res://.godot/imported/house_front1.png-64d07ecc3c466eabdc78750073c7e91b.ctex"
+uid="uid://c05sdmqp6pq0e"
+path="res://.godot/imported/house_front_tsurugi_1.png-7eac31dc2344fb0756fb79a6cbfca1dc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/house_front1.png"
-dest_files=["res://.godot/imported/house_front1.png-64d07ecc3c466eabdc78750073c7e91b.ctex"]
+source_file="res://assets/house_front_tsurugi_1.png"
+dest_files=["res://.godot/imported/house_front_tsurugi_1.png-7eac31dc2344fb0756fb79a6cbfca1dc.ctex"]
 
 [params]
 
@@ -31,4 +31,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

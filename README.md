@@ -13,6 +13,10 @@ The night the village shrine burns, a purple Blight starts turning spirits wild.
 - **Spirit tools.** Each ring opens the world: fire burns brambles, earth moves boulders, water raises stepping stones, wind blows away mist. Hidden chests wait behind them.
 - **Befriend, don't catch.** Calm a wild spirit, then offer it food. The one it likes always works.
 - **Guardians.** Blighted guardian spirits block each area. Free them and they join you.
+- **Five towns, five dojos.** Komori, Tsurugi, Hotaru, Kawase, Fuuga and Tenku. Beat each dojo master for a crest and a ring shard, then face the Blight at the Komori shrine.
+- **Spirits you can see.** Wild spirits wander the tall grass. Walk into one to battle it. Until the Blight is gone they only calm down and run off; after the story they can be befriended.
+- **Shops and gear.** Buy and sell medicine, offerings and gear in town shops. Equip a blade, armor and a charm from the GEAR menu.
+- **Spirit onsen.** Every town has a hot spring that restores fallen spirits, keeps your SPIRIT BOX and lets you travel to towns you've visited.
 
 ## Play in a browser
 
@@ -39,7 +43,7 @@ The art, map and game data are made by the scripts in `tools/`. After changing `
 | Menu | START | Enter or Esc |
 | Fast text on or off | SELECT | Shift or Tab |
 
-The game saves when you pray at a shrine. Saves from the first version don't carry over.
+The game saves when you pray at a shrine, rest at an onsen, or choose SAVE in the menu. Music and sound volume are in OPTIONS, on the title screen and in the menu. Saves from chapter 1 carry over.
 
 ## Credits
 
