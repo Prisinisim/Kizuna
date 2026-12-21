@@ -37,10 +37,10 @@ MAP = [
     "TTTT,,,,,..==..,,,,,TTTT",
     "TTTT,,TTT..==..TTT,,TTTT",
     "TTTT,,TCT..==..T...,TTTT",
-    "TTTT,,TOT..==..T....TTTT",
+    "TTTT,,TOT..==..T...=====",
     "TTTT,,,....==....,,,TTTT",
     "TTTTTTTT...==...TTTTTTTT",
-    "TTTT.......==.......TTTT",
+    "===O.......==.......TTTT",
     "TTTT,,,,...==...,,,,TTTT",
     "TTTT,,,,...==...,,,,TTTT",
     "TTTTTTTTT..==..TTTTTTTTT",
@@ -49,7 +49,7 @@ MAP = [
     "TT*C*TT...s==...,,,,,,TT",
     "TTMMMTT....==...,,,,,,TT",
     "TT,,,,.....==....,,,,,TT",
-    "TT,,.......==......,,,TT",
+    "==,,.......==......,,,TT",
     "TT.....T...==...T.....TT",
     "TT~~~......==.........TT",
     "TT~~~~.....==....,,,,,TT",
@@ -93,6 +93,7 @@ INTRO_START = {"x": 19, "y": 47, "facing": "down"}  # outside your house, the ni
 
 SIGNS = {
     "10,26": ["NORTH: BAMBOO GROVE.", "Thorns have grown over the road since the Blight came."],
+    "3,28": ["WEST: ASH HOLLOW.", "Dry leaves there keep catching fire on their own."],
     "9,51": ["KOMORI VILLAGE", "Where wandering spirits come to rest."],
 }
 
@@ -134,18 +135,13 @@ NPCS = [
                             "Bring the shrine's shard back from KAITO first."]],
      ]},
     {"id": "fisher", "name": "OLD JUN", "x": 6, "y": 35, "sprite": "fisher", "facing": "left",
-     "text": ["OLD JUN: That purple fog by the old pond won't lift.",
-              "A good strong wind would clear it. Something shines inside..."]},
+     "text": ["OLD JUN: Smoke keeps drifting out of ASH HOLLOW, off to the west.",
+              "Something in there is burning with a purple flame.",
+              "And that purple fog by the old pond won't lift. A strong wind would clear it."]},
     {"id": "rival", "name": "KAITO", "x": 11, "y": 3, "sprite": "rival", "facing": "down",
      "text": ["KAITO: You followed me all the way here?"]},
     {"id": "blight", "name": "BLIGHT", "x": 19, "y": 49, "spirit": "chochinbo", "blighted": True,
      "facing": "down", "text": []},
-    {"id": "g_hinoko", "name": "HINOKO", "x": 20, "y": 30, "spirit": "hinoko", "blighted": True,
-     "lv": 6, "facing": "down", "text": ["A Blighted HINOKO crackles with purple fire!"]},
-    {"id": "g_tsuchimaru", "name": "TSUCHIMARU", "x": 17, "y": 20, "spirit": "tsuchimaru", "blighted": True,
-     "lv": 8, "facing": "down", "text": ["A Blighted TSUCHIMARU stomps the ground!"]},
-    {"id": "g_kappachi", "name": "KAPPACHI", "x": 16, "y": 10, "spirit": "kappachi", "blighted": True,
-     "lv": 10, "facing": "down", "text": ["A Blighted KAPPACHI rises from the river!"]},
 ]
 
 # What each spirit can do on the road, by ring.
@@ -455,6 +451,83 @@ TOWN_FOLK = {
 START_AREA = "komori"
 
 
+# Side paths off KOMORI. Each guardian waits in its own corner of the woods.
+SIDE_AREAS = {
+    "komori_ash": {
+        "name": "ASH HOLLOW", "wild": "route",
+        "map": [
+            "TTTTTTTTTTTTTTTTTTTT",
+            "TTTTTTTTTTTTTTTTTTTT",
+            "TT,,,,TTTTTTT....TTT",
+            "TT,,,.,,TTTT......TT",
+            "TT,,..,,,..T..,,..TT",
+            "TTT...,,,.....,,,.TT",
+            "TTT*.T....TT..,,..TT",
+            "TT,,.T..,,TT....s..T",
+            "TT,,....,,,..=======",
+            "TTTT..TT,,,,..TT..TT",
+            "TT....TT..,,..TT..TT",
+            "TT.C..TTT.....,,..TT",
+            "TT*...TTTT..,,,,*.TT",
+            "TTTTTTTTTTTTTTTTTTTT",
+            "TTTTTTTTTTTTTTTTTTTT",
+        ],
+        "guardian": ("g_hinoko", "hinoko", 6, 3, 3, "A Blighted HINOKO crackles with purple fire!"),
+        "chests": {"3,11": {"item": "herb", "n": 2}},
+        "signs": {"16,7": ["ASH HOLLOW", "The leaves here are black and still warm."]},
+        "exit": ("19,8", 1, 29, "right"), "enter": (18, 8, "left"),
+    },
+    "komori_quarry": {
+        "name": "MOSSY QUARRY", "wild": "grove",
+        "map": [
+            "TTTTTTTTTTTTTTTTTTTT",
+            "TTTTTTTTTTTTTTTTTTTT",
+            "TT....TTTT,,,,TTTTTT",
+            "TT.**...TT,,,,,..TTT",
+            "TT......TT..,,,...TT",
+            "TTTT,,......TT....TT",
+            "TTTT,,,,....TT,,..TT",
+            "TT..,,,TT.......,.TT",
+            "======TTTT..s.,,,,TT",
+            "TTT...====..TT,,,.TT",
+            "TTT..TT..,,,TT....TT",
+            "TT...TT..,,,,..TT.TT",
+            "TT.C.....TTTT.....TT",
+            "TTTTTTTTTTTTTTTTTTTT",
+            "TTTTTTTTTTTTTTTTTTTT",
+        ],
+        "guardian": ("g_tsuchimaru", "tsuchimaru", 8, 16, 12, "A Blighted TSUCHIMARU stomps the ground!"),
+        "chests": {"3,12": {"item": "onigiri", "n": 2}},
+        "signs": {"12,8": ["MOSSY QUARRY", "Old cut stone, slowly turning green."]},
+        "exit": ("0,8", 22, 17, "left"), "enter": (1, 8, "right"),
+    },
+    "komori_pond": {
+        "name": "KAPPA POND", "wild": "grove",
+        "map": [
+            "TTTTTTTTTTTTTTTTTTTT",
+            "TTTTTTTTTTTTTTTTTTTT",
+            "TTT,,,,....TTTTTTTTT",
+            "TT,,,...~~~~...,,TTT",
+            "TT,,..~~~~~~~...,,TT",
+            "TT...~~~~~~~~~...,TT",
+            "TT*..~~~~~~~~~.....T",
+            "TT...~~~~~~~~~======",
+            "TT,,..~~~~~~~..TT.TT",
+            "TT,,,..~~~~~..s.T.TT",
+            "TTT,,,.......,,,..TT",
+            "TTTT.C..TT..,,,,..TT",
+            "TTTTTTTTTTTTTTTTTTTT",
+            "TTTTTTTTTTTTTTTTTTTT",
+        ],
+        "guardian": ("g_kappachi", "kappachi", 10, 4, 9, "A Blighted KAPPACHI rises from the pond!"),
+        "chests": {"5,11": {"item": "salve", "n": 1}},
+        "signs": {"14,9": ["KAPPA POND", "People say a little river spirit lives here."]},
+        "exit": ("19,7", 1, 20, "right"), "enter": (18, 7, "left"),
+    },
+}
+SIDE_ENTRANCES = {"0,29": "komori_ash", "23,17": "komori_quarry", "0,20": "komori_pond"}
+
+
 def _door_warp(area, x, y):
     return {"to": area, "x": x, "y": y, "facing": "up"}
 
@@ -468,6 +541,19 @@ def build_areas():
                             "block": "GUARD: Not yet! The east road is shut."}},
         "travel": {"x": 11, "y": 52, "name": "KOMORI VILLAGE"},
     }
+    for key, aid in SIDE_ENTRANCES.items():
+        a = SIDE_AREAS[aid]
+        ex, ey, ef = a["enter"]
+        areas["komori"]["warps"][key] = {"to": aid, "x": ex, "y": ey, "facing": ef}
+        gid, sp, lv, gx, gy, line = a["guardian"]
+        wkey, bx, by, bf = a["exit"]
+        areas[aid] = {
+            "map": a["map"], "indoor": False, "npcs": [_guardian(gid, sp, lv, gx, gy, line)],
+            "signs": a["signs"], "doors": {}, "chests": a["chests"],
+            "warps": {wkey: {"to": "komori", "x": bx, "y": by, "facing": bf}},
+            "regions": [{"name": a["name"], "from": 0, "wild": a["wild"], "music": "route"}],
+            "roam": [{"wild": a["wild"], "n": 2}],
+        }
     builders = {"tsurugi": maps.tsurugi, "hotaru": maps.hotaru, "kawase": maps.kawase,
                 "fuuga": maps.fuuga, "tenku": maps.tenku}
     for i, t in enumerate(TOWNS):
