@@ -401,15 +401,7 @@ func wheel(d: float) -> void:
 
 
 func _steer() -> void:
-	var on := ""
-	if stick.length() > 0.28:
-		if absf(stick.x) > absf(stick.y) * (0.85 if game.held.get("left", false) or game.held.get("right", false) else 1.15):
-			on = "right" if stick.x > 0 else "left"
-		else:
-			on = "down" if stick.y > 0 else "up"
-	for d in ["up", "down", "left", "right"]:
-		game.set_held(d, d == on)
-	game.running = stick.length() > 0.86
+	game.steer = stick
 
 
 func let_go() -> void:
@@ -417,6 +409,7 @@ func let_go() -> void:
 	stick = Vector2.ZERO
 	for k in game.held: game.held[k] = false
 	game.running = false
+	game.steer = Vector2.ZERO
 
 
 func reading() -> bool:
@@ -781,7 +774,7 @@ func _stick_home() -> Vector2:
 func draw_hud() -> void:
 	if game.world.is_empty() or game.night or game.ending != null: return
 	var open := world_open()
-	bars.hud = lerpf(bars.get("hud", 1.0), 1.0 if (open or (game.goal.size() > 0)) else 0.0, 1.0 - exp(-dt * 12.0))
+	bars.hud = lerpf(bars.get("hud", 1.0), 1.0 if (open or game.goal.size() > 0) else 0.0, 1.0 - exp(-dt * 12.0))
 	var a: float = bars.hud
 	if a > 0.02:
 		A = a
@@ -830,8 +823,8 @@ func draw_hud() -> void:
 		if game.G.party.size() > 0:
 			round_btn("pal", "b_pal", tc + Vector2(-78, 22), 25, game.call_pal, game.nice(game.name_of(game.G.party[0])))
 	elif act != "" and game.goal.is_empty() and not game.player.moving:
-		var d: Vector2i = game.DIRS[game.player.facing]
-		var at: Vector2 = main.from_stage(game.w3d.cell_screen(game.player.x + d.x, game.player.y + d.y)) / S
+		var c: Vector2i = game.facing_cell()
+		var at: Vector2 = main.from_stage(game.w3d.cell_screen(c.x, c.y)) / S
 		var w := tw(act, 15) + 52.0
 		var r := Rect2(clampf(at.x - w / 2.0, 8, W - w - 8), clampf(at.y - 74.0, 90, H - 60), w, 32)
 		np("panel_s", r)

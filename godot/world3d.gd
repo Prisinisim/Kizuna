@@ -431,8 +431,12 @@ static func look_of(id: String, sprite: String) -> String:
 
 
 # ------------------------------------------------------------------ every frame
+# The rules tick 60 times a second and the screen may not: glide from the last tick to this one.
 func _spot(o: Dictionary) -> Vector3:
-	return Vector3(o.x + 0.5 + o.ox / 16.0, 0, o.y + 0.5 + o.oy / 16.0)
+	var p: Vector2 = game.at_px(o)
+	var was: Vector2 = o.get("was", p)
+	if was.distance_to(p) < 6.0: p = was.lerp(p, Engine.get_physics_interpolation_fraction())
+	return Vector3(p.x / 16.0, 0, p.y / 16.0)
 
 
 # Coming back from a fight: hand the light back to this place.
@@ -457,6 +461,8 @@ func update_view(dt: float) -> void:
 	var jump := me.position.distance_to(at) > 1.5
 	me.position = at
 	me.face(p.facing)
+	if p.look != Vector2.ZERO and p.look_for == p.facing: me.want_yaw = atan2(p.look.x, p.look.y)
+	me.turn = 22.0
 	if jump or snap_cam: me.snap()
 	me.animate(dt)
 	_follow(at, dt, jump or snap_cam)
@@ -576,7 +582,7 @@ func _camera(at: Vector3, dt: float) -> void:
 		var hz := minf(wide / asp / 2.0 / sin(deg_to_rad(PITCH)) - 1.0, game.world.h / 2.0)
 		t = Vector3(clampf(at.x, hw, w - hw), 0.5, clampf(at.z, hz, game.world.h - hz) - 0.1)
 		if asp < 1.0: t.z = maxf(t.z, at.z - 0.24 * wide / asp / 2.0 / sin(deg_to_rad(PITCH)))   # keep you clear of the buttons
-	look_at = t if snap_cam else look_at.lerp(t, 1.0 - exp(-dt * 12.0))
+	look_at = t if snap_cam else look_at.lerp(t, 1.0 - exp(-dt * 15.0))
 	snap_cam = false
 	var a := deg_to_rad(PITCH)
 	var dir := Vector3(0, sin(a), cos(a))

@@ -34,6 +34,19 @@ func _ready() -> void:
 					if i % 6 == 0 and (s[2] if s.size() > 2 else true): m.game.queued["a"] = true
 					await get_tree().process_frame
 				if not ex(s[1]): print("print NEVER ", s[1])
+			"kd", "ku":   # a real key goes down or up
+				var e := InputEventKey.new()
+				e.physical_keycode = OS.find_keycode_from_string(s[1])
+				e.keycode = e.physical_keycode
+				e.pressed = s[0] == "kd"
+				Input.parse_input_event(e)
+			"trace":
+				var o := []
+				for i in int(s[1]):
+					await get_tree().process_frame
+					var p: Vector3 = m.w3d.me.position
+					o.append("%.2f,%.2f" % [p.x, p.z] + (";%.2f,%.2f" % [m.w3d.pal.position.x, m.w3d.pal.position.z] if m.w3d.pal else ""))
+				print("print trace ", s[2] if s.size() > 2 else "", " ", " ".join(o))
 			"tap":
 				m.ui.point_down(0, Vector2(s[1], s[2]))
 				for i in 3: await get_tree().process_frame
@@ -116,3 +129,6 @@ func lineup(names: String, yaw: float) -> void:
 		a.yaw = yaw; a.want_yaw = yaw
 		a.animate(0.01); a.animate(0.01)
 		i += 1
+func where() -> String:
+	var g = m.game
+	return "%s %d,%d off %.1f,%.1f %s [%s] %s" % [g.world.area, g.player.x, g.player.y, g.player.ox, g.player.oy, g.player.facing, g.action_name(), str(g.tb.text).left(40) if g.tb != null else ""]

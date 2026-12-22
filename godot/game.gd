@@ -42,9 +42,14 @@ var fast_text := false
 var snd = null
 var w3d = null
 var ui = null
-var goal := []         # where a click or tap told you to walk: directions still to take
-var goal_act := ""     # the way to face when you get there, to talk or look
-var running := false
+var goal := []         # where a click or tap told you to walk: the bends of the way still to come
+var goal_act := ""     # what to do when you get there: talk or look, facing this way...
+var goal_push := ""    # ...or walk on into it, for a door or a wild spirit
+var push_left := 0
+var running := false   # Shift is down
+var steer := Vector2.ZERO   # the thumb stick: which way and how far
+var since := {}        # when each key went down, so the newest one wins
+var presses := 0
 var pal_happy := -999  # when you last called your spirit
 var party_wave := 0
 
@@ -87,6 +92,8 @@ func bgm(n: String) -> void:
 func set_held(b: String, on: bool) -> void:
 	if on and not held.get(b, false):
 		queued[b] = true
+		presses += 1
+		since[b] = presses
 	held[b] = on
 
 
@@ -97,6 +104,10 @@ func _physics_process(_delta: float) -> void:
 	queued = {}
 	if flash > 0:
 		flash -= 1
+	if not world.is_empty():   # where everyone was, so the picture can glide between ticks
+		player.was = at_px(player)
+		for n in world.npcs:
+			n.was = at_px(n)
 	if mode == "world" and not busy and not night and tb == null and menus.is_empty() and ending == null \
 			and summary == null and fade <= 0.0 and not world.is_empty():
 		roam_update()
@@ -524,7 +535,11 @@ func setup_world() -> void:
 	elif not A.indoor:
 		spawn_roamers()
 	player = {"x": int(G.player.x), "y": int(G.player.y), "ox": 0, "oy": 0, "facing": G.player.facing,
-		"moving": false, "parity": false, "turn_wait": 0, "last_move": -10}
+		"moving": false, "vel": Vector2.ZERO, "look": Vector2.ZERO, "look_for": "", "from": Vector2i(int(G.player.x), int(G.player.y)),
+		"walked": 99.0, "bumped": false}
+	goal = []
+	goal_act = ""
+	goal_push = ""
 	region = region_at(player.y)
 
 
@@ -568,20 +583,106 @@ func region_at(y: int) -> String:
 
 
 # ------------------------------------------------------------------ world logic
-func walk(dx: int, dy: int, speed: int) -> void:
-	player.moving = true
-	player.parity = not player.parity
-	var steps := 16 / speed
-	for i in steps:
-		player.ox += dx * speed
-		player.oy += dy * speed
+# You walk freely: x and y are the square your feet are in, ox and oy how far they are from its
+# middle, in sixteenths of a square. Doors, people, chests and wild grass still go by the square.
+const WALK := 1.25       # sixteenths of a square per tick
+const RUN := 2.15
+const BODY := 5.5        # half as wide as you are
+
+
+func at_px(o: Dictionary) -> Vector2:
+	return Vector2(o.x * 16 + 8 + o.ox, o.y * 16 + 8 + o.oy)
+
+
+func put_px(p: Vector2) -> void:
+	player.x = int(floor(p.x / 16.0))
+	player.y = int(floor(p.y / 16.0))
+	player.ox = p.x - player.x * 16 - 8
+	player.oy = p.y - player.y * 16 - 8
+
+
+# The way you are asked to go right now, from the stick or the keys. Two keys go
+# diagonally; of two opposite keys the newest wins.
+func wish() -> Vector2:
+	if steer.length() > 0.22:
+		return steer.normalized()
+	return Vector2(_pull("left", "right"), _pull("up", "down")).normalized()
+
+
+func _pull(a: String, b: String) -> float:
+	var on_a: bool = held.get(a, false) or pressed.has(a)
+	var on_b: bool = held.get(b, false) or pressed.has(b)
+	if on_a and on_b:
+		return -1.0 if since.get(a, 0) > since.get(b, 0) else 1.0
+	return float(on_b) - float(on_a)
+
+
+func pace() -> float:
+	if steer.length() > 0.22:
+		return lerpf(0.7, RUN, clampf((steer.length() - 0.25) / 0.65, 0.0, 1.0))
+	return RUN if held.get("b", false) or running else WALK
+
+
+# Look where you are going. For talking and opening things there are still four ways to face.
+func look_to(v: Vector2) -> void:
+	var ax := absf(v.x)
+	var ay := absf(v.y)
+	var h := "right" if v.x > 0 else "left"
+	var u := "down" if v.y > 0 else "up"
+	if absf(ax - ay) < 0.16 and ax > 0.1:
+		if player.facing != h and player.facing != u:
+			player.facing = h if since.get(h, 0) > since.get(u, 0) else u
+	else:
+		player.facing = h if ax > ay else u
+	player.look = v
+	player.look_for = player.facing
+
+
+# Moves you along one axis (0 across, 1 up and down) until something is in the way.
+# Gives back the squares that stopped you.
+func slide(ax: int, d: float) -> Array:
+	var hits := []
+	if d == 0.0:
+		return hits
+	var p := at_px(player)
+	var sd := signf(d)
+	var ot := 1 - ax
+	var here := Vector2i(player.x, player.y)
+	var edge := p[ax] + d + sd * BODY
+	var lead := int(floor((edge - sd * 0.001) / 16.0))
+	var go := d
+	for c in range(int(floor((p[ot] - BODY + 0.001) / 16.0)), int(floor((p[ot] + BODY - 0.001) / 16.0)) + 1):
+		var cell := Vector2i(lead, c) if ax == 0 else Vector2i(c, lead)
+		if cell == here or walkable(cell.x, cell.y):
+			continue
+		var wall := lead * 16.0 if sd > 0 else lead * 16.0 + 16.0
+		var room := (wall - sd * BODY - p[ax]) * sd
+		if room < -0.01 and c != here[ot]:
+			# someone stepped up beside you: you may still walk along them
+			var over := (p[ot] + BODY) - c * 16.0 if c > here[ot] else c * 16.0 + 16.0 - (p[ot] - BODY)
+			if over < -room:
+				continue
+		hits.append(cell)
+		if maxf(room, 0.0) < absf(go):
+			go = maxf(room, 0.0) * sd
+	p[ax] += go
+	put_px(p)
+	return hits
+
+
+# Stand still, in the middle of a square, before a scene starts.
+func settle(cx := -1, cy := -1) -> void:
+	goal = []
+	goal_act = ""
+	goal_push = ""
+	player.vel = Vector2.ZERO
+	player.look = Vector2.ZERO
+	var to := Vector2((player.x if cx < 0 else cx) * 16 + 8, (player.y if cy < 0 else cy) * 16 + 8)
+	while at_px(player).distance_to(to) > 0.01:
+		player.moving = true
+		put_px(at_px(player).move_toward(to, WALK))
 		await tick
-	player.x += dx
-	player.y += dy
-	player.ox = 0
-	player.oy = 0
 	player.moving = false
-	player.last_move = frame
 
 
 func npc_walk(n: Dictionary, dir: String, steps: int, speed := 1) -> void:
@@ -620,60 +721,141 @@ func world_loop() -> void:
 			continue
 		if is_pressed("a"):
 			goal = []
-			await interact()
-			continue
-		var dir := ""
-		for d in ["up", "down", "left", "right"]:
-			if held.get(d, false):
-				dir = d
-				break
-		var led := false
-		if dir != "":
-			goal = []
 			goal_act = ""
-		elif not goal.is_empty():
-			dir = goal[0]
+			goal_push = ""
+			player.moving = false
+			var f0 := frame
+			await interact()
+			if frame != f0:
+				player.vel = Vector2.ZERO
+			continue
+		await move_you()
+
+
+# One tick of walking.
+func move_you() -> void:
+	var v := wish()
+	var speed := pace()
+	var led := false
+	if v != Vector2.ZERO:
+		goal = []
+		goal_act = ""
+		goal_push = ""
+	else:
+		var p := at_px(player)
+		while not goal.is_empty() and p.distance_to(goal[0]) < 0.05:
+			goal.pop_front()
+		if not goal.is_empty():
+			v = (goal[0] - p).normalized()
+			speed = minf(speed, p.distance_to(goal[0]))
 			led = true
-			player.turn_wait = 0
 		elif goal_act != "":
+			player.moving = false
+			player.vel = Vector2.ZERO
 			player.facing = goal_act
+			player.look = Vector2.ZERO
+			var dv: Vector2i = DIRS[goal_act]
 			goal_act = ""
 			await wait(4)
-			await interact()
-			continue
-		if dir == "":
-			player.turn_wait = 0
-			continue
-		if player.facing != dir:
-			player.facing = dir
-			player.turn_wait = 0 if frame - player.last_move <= 2 or led else 6
-			if player.turn_wait > 0:
-				continue
-		if player.turn_wait > 0:
-			player.turn_wait -= 1
-			continue
-		var dv: Vector2i = DIRS[dir]
-		var tx: int = player.x + dv.x
-		var ty: int = player.y + dv.y
+			await interact(Vector2i(player.x, player.y) + dv)
+			return
+		elif goal_push != "":
+			v = Vector2(DIRS[goal_push])
+			push_left -= 1
+			if push_left <= 0:
+				goal_push = ""
+	if v == Vector2.ZERO:
+		player.vel = player.vel.move_toward(Vector2.ZERO, maxf(player.vel.length() * 0.45, 0.35))
+	else:
+		look_to(v)
+		player.vel = v * speed if led else player.vel.move_toward(v * speed, speed * 0.4)
+	if player.vel == Vector2.ZERO:
+		player.moving = false
+		player.bumped = false
+		return
+	var start := at_px(player)
+	var w: Dictionary = world
+	for ax in 2:
+		var was := Vector2i(player.x, player.y)
+		var hits := slide(ax, player.vel[ax])
+		if not hits.is_empty():
+			player.vel[ax] = 0.0
+			# only what you walk straight at counts: brushing past a door doesn't open it
+			if v[ax] != 0.0 and absf(v[ax]) > absf(v[1 - ax]) * 1.3:
+				if await walk_into(ax, v, hits):
+					player.vel = Vector2.ZERO
+					return
+				_round_corner(ax, v, hits, speed)
+		if await _entered(was):
+			if is_same(w, world):
+				player.vel = Vector2.ZERO
+			return
+	var went := at_px(player).distance_to(start)
+	player.walked += went
+	player.moving = went > 0.05
+	if player.moving:
+		player.bumped = false
+	elif v != Vector2.ZERO:
 		if led:
-			goal.pop_front()
-		if not walkable(tx, ty):
 			goal = []
-			var door = door_at(tx, ty)
-			if door != null:
-				sfx("select")
-				await change_area(door.to, int(door.x), int(door.y), door.facing)
-				continue
-			var bn = npc_at(tx, ty)
-			if bn != null and bn.get("roam", false):
-				await roam_battle(bn)
-				continue
-			if frame - int(player.get("bumped", -99)) > 20:
-				player.bumped = frame
-				sfx("bump")
-			continue
-		await walk(dv.x, dv.y, 2 if held.get("b", false) or running else 1)
-		await after_step()
+			goal_act = ""
+			goal_push = ""
+		if not player.bumped:
+			player.bumped = true
+			sfx("bump")
+
+
+# After a move: did your feet reach another square, and did something start there?
+func _entered(was: Vector2i) -> bool:
+	if Vector2i(player.x, player.y) == was:
+		return false
+	player.from = was
+	var f0 := frame
+	await after_step()
+	return frame != f0
+
+
+# You walked straight at something: a door opens, a wild spirit fights.
+func walk_into(ax: int, v: Vector2, hits: Array) -> bool:
+	var here := Vector2i(player.x, player.y)
+	var ot := 1 - ax
+	var off: float = player.ox if ot == 0 else player.oy
+	for c in hits:
+		var door = door_at(c.x, c.y)
+		if door != null and c[ot] == here[ot] and absf(off) < 7.0:
+			player.moving = false
+			sfx("select")
+			await change_area(door.to, int(door.x), int(door.y), door.facing)
+			return true
+		var n = npc_at(c.x, c.y)
+		if n != null and n.get("roam", false) and (c[ot] == here[ot] or absf(off) > 6.0):
+			player.moving = false
+			await roam_battle(n)
+			return true
+	return false
+
+
+# Caught on a corner while walking straight: slip sideways around it.
+func _round_corner(ax: int, v: Vector2, hits: Array, speed: float) -> void:
+	var ot := 1 - ax
+	if absf(v[ot]) > 0.35:
+		return
+	var here := Vector2i(player.x, player.y)
+	var ahead := here
+	ahead[ax] += int(signf(v[ax]))
+	var off: float = player.ox if ot == 0 else player.oy
+	var to := 0.0
+	if not (ahead in hits):
+		to = -off   # the way ahead is open, only a shoulder is caught
+	elif absf(off) > 3.0 and not interesting(ahead.x, ahead.y):
+		var next := here
+		next[ot] += int(signf(off))
+		var past := ahead
+		past[ot] += int(signf(off))
+		if walkable(next.x, next.y) and walkable(past.x, past.y):
+			to = signf(off) * 8.0
+	if to != 0.0:
+		slide(ot, clampf(to, -speed * 0.75, speed * 0.75))
 
 
 # Calls your spirit over: it answers with a happy hop.
@@ -688,7 +870,7 @@ func call_pal() -> void:
 func walk_to(cx: int, cy: int) -> bool:
 	if mode != "world" or busy or tb != null or not menus.is_empty():
 		return false
-	var here := Vector2i(player.x + signi(player.ox), player.y + signi(player.oy))
+	var here := Vector2i(player.x, player.y)
 	var to := Vector2i(cx, cy)
 	var act := false
 	var n = npc_at(cx, cy)
@@ -732,21 +914,59 @@ func walk_to(cx: int, cy: int) -> bool:
 			return false
 		end = best
 		act = false
-	var steps := []
+	var cells := []
 	var c := end
 	while c != here:
-		var p: Vector2i = from[c]
-		steps.push_front(DIRS.find_key(c - p))
-		c = p
-	goal = steps
+		cells.push_front(c)
+		c = from[c]
+	# straight lines wherever there is room, instead of a staircase of squares
+	goal = []
+	_open = {here: true}
+	var p := at_px(player)
+	var i := 0
+	while i < cells.size():
+		var j := mini(cells.size() - 1, i + 14)
+		while j > i and not clear_way(p, _mid(cells[j])):
+			j -= 1
+		if j == i and not clear_way(p, _mid(cells[i])):   # step to the middle of this square first
+			goal.append(_mid(here if i == 0 else cells[i - 1]))
+		p = _mid(cells[j])
+		goal.append(p)
+		i = j + 1
 	goal_act = ""
+	goal_push = ""
 	if act:
 		var last: String = DIRS.find_key(to - end)
 		if door_at(cx, cy) != null or (n != null and n.get("roam", false)):
-			goal.append(last)
+			if cells.is_empty():
+				goal.append(_mid(here))
+			goal_push = last
+			push_left = 30
 		elif n != null or interesting(cx, cy):
 			goal_act = last
-	return not goal.is_empty() or goal_act != ""
+	return not goal.is_empty() or goal_act != "" or goal_push != ""
+
+
+func _mid(c: Vector2i) -> Vector2:
+	return Vector2(c.x * 16 + 8, c.y * 16 + 8)
+
+
+var _open := {}          # squares already looked at while finding this way
+
+
+# Can you walk from a to b in a straight line?
+func clear_way(a: Vector2, b: Vector2) -> bool:
+	var n := int(ceil(a.distance_to(b) / 2.0))
+	for i in range(1, n + 1):
+		var p := a.lerp(b, float(i) / n)
+		for k in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var q: Vector2 = (p + k * (BODY + 0.3)) / 16.0
+			var c := Vector2i(int(floor(q.x)), int(floor(q.y)))
+			if not _open.has(c):
+				_open[c] = walkable(c.x, c.y)
+			if not _open[c]:
+				return false
+	return true
 
 
 func interesting(x: int, y: int) -> bool:
@@ -756,13 +976,37 @@ func interesting(x: int, y: int) -> bool:
 	return D.tiles[tile_at(x, y)] in ["shrine", "chest", "bramble", "boulder", "mist", "deepwater", "lantern", "pool", "shelf", "scroll", "counter"]
 
 
+# The square the action button works on: the one before you, or, when you stand well to one
+# side, the one next to it. People come before things.
+func facing_cell() -> Vector2i:
+	var dv: Vector2i = DIRS[player.facing]
+	var front := Vector2i(player.x, player.y) + dv
+	var off: float = player.oy if dv.y == 0 else player.ox
+	var best := front
+	var top := _worth(front, dv) + 0.5
+	if absf(off) > 1.5:
+		var side := front + (Vector2i(0, int(signf(off))) if dv.y == 0 else Vector2i(int(signf(off)), 0))
+		if _worth(side, dv) > top:
+			best = side
+	return best
+
+
+func _worth(c: Vector2i, dv: Vector2i) -> float:
+	if npc_at(c.x, c.y) != null:
+		return 2.0
+	if D.tiles[tile_at(c.x, c.y)] == "counter" and npc_at(c.x + dv.x, c.y + dv.y) != null:
+		return 2.0
+	return 1.0 if interesting(c.x, c.y) else 0.0
+
+
 # What pressing the action button would do right now, for the button and the hint over it.
 func action_name() -> String:
 	if world.is_empty() or player.is_empty():
 		return ""
 	var dv: Vector2i = DIRS[player.facing]
-	var fx: int = player.x + dv.x
-	var fy: int = player.y + dv.y
+	var at := facing_cell()
+	var fx := at.x
+	var fy := at.y
 	var n = npc_at(fx, fy)
 	var t: String = D.tiles[tile_at(fx, fy)]
 	if n == null and t == "counter":
@@ -834,6 +1078,8 @@ func shards_count() -> int:
 
 func change_area(to: String, x: int, y: int, facing: String) -> void:
 	busy = true
+	player.moving = false
+	player.vel = Vector2.ZERO
 	for i in 12:
 		fade = (i + 1) / 12.0
 		await tick
@@ -861,10 +1107,12 @@ func after_step() -> void:
 	if wp != null:
 		if wp.has("need") and not flag_on(wp.need):
 			busy = true
+			player.moving = false
 			await say(wp.block)
-			var back: String = OPPOSITE[player.facing]
-			player.facing = back
-			await walk(DIRS[back].x, DIRS[back].y, 1)
+			var back = DIRS.find_key(player.from - Vector2i(player.x, player.y))
+			if back != null:
+				player.facing = back
+				await settle(player.from.x, player.from.y)
 			busy = false
 			return
 		await change_area(wp.to, int(wp.x), int(wp.y), wp.facing)
@@ -877,19 +1125,30 @@ func after_step() -> void:
 	var kaito := npc("rival")
 	if world.area == D.start_area and not G.flags.kaito_beaten and not kaito.is_empty() and not kaito.hidden \
 			and player.y == 5 and (player.x == 11 or player.x == 12):
+		busy = true
+		await settle()
 		await kaito_event()
 		return
 	if await trainer_check():
 		return
 	var wild: String = region_info(player.y).wild
-	if wild != "" and tile_at(player.x, player.y) == TID.tallgrass and randf() < float(D.encounter_chance):
+	if wild == "" or tile_at(player.x, player.y) != TID.tallgrass or player.walked < 12.0:
+		return
+	player.walked = 0.0   # zigzagging over an edge is not a new step
+	if randf() < float(D.encounter_chance):
+		player.moving = false
 		await wild_battle(wild)
 
 
-func interact() -> void:
+func interact(cell = null) -> void:
 	var dv: Vector2i = DIRS[player.facing]
-	var fx: int = player.x + dv.x
-	var fy: int = player.y + dv.y
+	var at: Vector2i = facing_cell() if cell == null else cell
+	var fx := at.x
+	var fy := at.y
+	if _worth(at, dv) > 0.0:   # turn right to it
+		var seen := at if npc_at(fx, fy) != null or npc_at(fx + dv.x, fy + dv.y) == null else at + dv
+		player.look = (_mid(seen) - at_px(player)).normalized()
+		player.look_for = player.facing
 	var key := "%d,%d" % [fx, fy]
 	var n = npc_at(fx, fy)
 	if n != null:
@@ -970,7 +1229,8 @@ func trainer_check() -> bool:
 				busy = true
 				n.bubble = true
 				sfx("encounter")
-				await wait(40)
+				await settle()
+				await wait(36)
 				n.bubble = false
 				if k > 1:
 					await npc_walk(n, n.facing, k - 1, 2)
@@ -1118,8 +1378,8 @@ func roam_update() -> void:
 			if not player.moving and roam_hit == null:
 				roam_hit = n
 			continue
-		var dest := Vector2i(player.x + signi(player.ox), player.y + signi(player.oy))
-		if dest == Vector2i(tx, ty):
+		var gap := (at_px(player) - _mid(Vector2i(tx, ty))).abs()
+		if maxf(gap.x, gap.y) < 8.0 + BODY + RUN * 2.0:
 			continue
 		if tile_at(tx, ty) != TID.tallgrass or npc_at(tx, ty) != null:
 			continue
@@ -1295,6 +1555,7 @@ func kaito_event() -> void:
 # The last scene: five shards, one last duel, and the heart of the Blight.
 func finale() -> void:
 	busy = true
+	await settle()
 	await say(["You set the five ring shards before the shrine.", "They begin to glow..."])
 	sfx("heal")
 	flash = 10

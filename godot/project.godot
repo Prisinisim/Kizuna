@@ -29,6 +29,7 @@ pointing/emulate_touch_from_mouse=false
 
 common/physics_ticks_per_second=60
 common/max_physics_steps_per_frame=4
+common/physics_jitter_fix=0.0
 
 [rendering]
 

@@ -350,7 +350,6 @@ func wander() -> void:
 		for i in 60:
 			await fr(1)
 			if Vector2i(g.player.x, g.player.y) != here or g.busy or g.tb != null or g.mode != "world": break
-			if g.player.moving and i > 2: break
 		kd(nm, false)
 		for i in 20:
 			if not g.player.moving: break
