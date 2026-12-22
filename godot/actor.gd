@@ -19,6 +19,14 @@ var fur: MultiMeshInstance3D
 var worn: MeshInstance3D   # what its tale has given it to wear
 var wmat: ShaderMaterial
 var form := ""
+var par := PackedInt32Array()
+var sword: Node3D          # a paired blade, in the hand or on the back
+var smat: ShaderMaterial
+var mask: Node3D           # a spirit mask on the side of the head
+var sail: MeshInstance3D   # the kite, when gliding
+var air := 0.0             # how far the kite is open
+var wet := 0.0             # how deep in the water
+var on_back := false
 var shadow: MeshInstance3D
 var joints := {}
 var rest := PackedVector3Array()
@@ -60,7 +68,6 @@ func setup(n: String, scale_to := 0.85, shells := 8) -> Actor:
 	seed_t = randf() * 20.0
 	var js: Array = m.get_meta("joints", [])
 	var jp := PackedVector3Array()
-	var par := PackedInt32Array()
 	jp.resize(16)
 	par.resize(16)
 	q.resize(16)
@@ -116,7 +123,82 @@ func dress(f: String) -> Actor:
 	return self
 
 
+# Where a joint has carried the body around it.
+func bone(n: String) -> Transform3D:
+	var i: int = joints.get(n, -1)
+	var at := Transform3D()
+	while i >= 0:
+		var b := Basis(Quaternion(q[i].x, q[i].y, q[i].z, q[i].w))
+		at = Transform3D(b, rest[i] - b * rest[i]) * at
+		i = par[i]
+	return at
+
+
+# A paired blade, put together from its parts.
+static func make_sword(parts: Array, m: ShaderMaterial) -> Node3D:
+	var n := Node3D.new()
+	for k in parts:
+		var mi := MeshInstance3D.new()
+		mi.mesh = get_mesh(k)
+		mi.material_override = m
+		n.add_child(mi)
+	return n
+
+
+func wield(parts: Array, back := false) -> void:
+	if sword: sword.queue_free()
+	sword = null
+	on_back = back
+	if parts.is_empty() or not joints.has("foreR"): return
+	smat = Look.sword_mat()
+	sword = make_sword(parts, smat)
+	body.add_child(sword)
+	hold_sword()
+
+
+const GRIP := Vector3(-0.292, 0.452, 0.055)
+func hold_sword() -> void:
+	if on_back:
+		var b := Basis(Vector3(0, 0, 1), deg_to_rad(-112.0)) * Basis(Vector3.UP, PI)
+		sword.transform = bone("torso") * Transform3D(b * Basis.from_scale(Vector3.ONE * 0.78), Vector3(-0.40, 0.80, -0.25))
+		return
+	var y := Vector3(-0.10, -0.12, 1.0).normalized()    # along the blade
+	var x := (Vector3(0, -1, 0) - y * Vector3(0, -1, 0).dot(y)).normalized()   # the edge, down
+	sword.transform = bone("foreR") * Transform3D(Basis(x, y, x.cross(y)), GRIP)
+
+
+func put_mask(m: String) -> void:
+	if mask: mask.queue_free()
+	mask = null
+	if m == "" or not joints.has("head"): return
+	var mi := MeshInstance3D.new()
+	mi.mesh = get_mesh("msk_" + m)
+	mi.material_override = Look.model_mat()
+	body.add_child(mi)
+	mask = mi
+	hold_mask()
+
+
+const MASK_AT := Vector3(0.36, 1.30, 0.17)
+func hold_mask() -> void:
+	mask.transform = bone("head") * Transform3D(Basis(Vector3.UP, deg_to_rad(44.0)) * Basis(Vector3.RIGHT, -0.22) * Basis.from_scale(Vector3.ONE * 0.96), MASK_AT)
+
+
+func hold_sail() -> void:
+	if air <= 0.01:
+		if sail: sail.visible = false
+		return
+	if sail == null:
+		sail = MeshInstance3D.new()
+		sail.mesh = get_mesh("sail")
+		sail.material_override = Look.model_mat()
+		body.add_child(sail)
+	sail.visible = true
+	sail.transform = Transform3D(Basis(Vector3.RIGHT, 0.10 * sin(t * 5.0)).scaled(Vector3(air, lerpf(0.5, 1.0, air), air)), Vector3(0, 1.62, 0.06))
+
+
 func set_flash(c: Color) -> void:
+	if smat: smat.set_shader_parameter("flash", c)
 	mat.set_shader_parameter("flash", c)
 	if wmat: wmat.set_shader_parameter("flash", c)
 	if fmat: fmat.set_shader_parameter("flash", c)
@@ -220,6 +302,21 @@ func animate(dt: float) -> void:
 					rf = -0.7
 				"faint":
 					lean = -clampf(act_t / 0.5, 0.0, 1.0) * 1.45
+			if wet > 0.02:      # paddling: long strokes, legs out behind
+				var st := tt * lerpf(2.2, 6.5, moving)
+				la = lerpf(la, -1.45 + 0.75 * sin(st) , wet); ra = lerpf(ra, -1.45 - 0.75 * sin(st), wet)
+				lz = lerpf(lz, 0.35, wet); rz = lerpf(rz, -0.35, wet)
+				lf = lerpf(lf, -0.35, wet); rf = lerpf(rf, -0.35, wet)
+				lean += 0.34 * wet * moving
+				bob = lerpf(bob, 0.035 * sin(tt * 2.6), wet)
+				ty = lerpf(ty, 0.12 * sin(st), wet)
+			if air > 0.0:       # hanging from the kite
+				la = lerpf(la, -2.85, air); ra = lerpf(ra, -2.85, air)
+				lz = lerpf(lz, -0.10, air); rz = lerpf(rz, 0.10, air)
+				lf = lerpf(lf, -0.15, air); rf = lerpf(rf, -0.15, air)
+				lean += 0.22 * air
+				sw = lerpf(sw, 0.35 * sin(tt * 3.0), air)
+				twist = 0.05 * sin(tt * 2.1) * air
 			rot("torso", tx, ty, 0)
 			hx -= gaze * maxf(0.0, cos(yaw))
 			rot("head", hx - tx * 0.6, hy - ty * 0.7 - gaze * 1.1 * sin(yaw), -gaze * 0.75 * sin(yaw))
@@ -305,7 +402,11 @@ func animate(dt: float) -> void:
 	mat.set_shader_parameter("jq", q)
 	if fmat: fmat.set_shader_parameter("jq", q)
 	if wmat: wmat.set_shader_parameter("jq", q)
+	if sword: hold_sword()
+	if mask: hold_mask()
+	if air > 0.0 or sail: hold_sail()
 	var bl := fmod(tt, 3.7 + 0.6 * sin(seed_t))
 	mat.set_shader_parameter("blink", 1.0 if act == "faint" else (clampf(1.0 - absf(bl - 0.09) / 0.09, 0.0, 1.0) if bl < 0.18 else 0.0))
 	shadow.material_override.set_shader_parameter("up", body.position.y)
+	shadow.visible = wet < 0.4
 	shadow.position = Vector3(0, 0.02 - position.y, 0)

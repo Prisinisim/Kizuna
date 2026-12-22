@@ -22,6 +22,11 @@ static func model_mat() -> ShaderMaterial:
 	m.set_shader_parameter("atlas", load("res://art/atlas.png"))
 	m.set_shader_parameter("detail", load("res://art/detail.png"))
 	return m
+static func sword_mat() -> ShaderMaterial:
+	var m := model_mat()
+	m.set_shader_parameter("atlas", load("res://art/blades.webp"))
+	m.set_shader_parameter("lit", 1.0)
+	return m
 static func fur_mat(shells := 12, length := 0.045, density := 7.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/fur.gdshader")
@@ -54,6 +59,7 @@ const GRASSY := ["grass", "tall", "fl_", "petals", "lily", "reed"]
 static func mat_for(n: String) -> ShaderMaterial:
 	for k in LEAFY: if n.begins_with(k): return leaf_mat()
 	for k in GRASSY: if n.begins_with(k): return grass_mat()
+	if n.left(3) in ["bl_", "hl_", "lg_"]: return sword_mat()
 	return model_mat()
 
 # the light of a place: day, golden evening, dusk, or the night of the attack
@@ -62,6 +68,7 @@ const MOODS := {
 	"golden": {"dir": Vector3(-0.62, 0.62, 0.48), "sun": Vector3(1.28, 0.86, 0.52), "sky": Vector3(0.54, 0.50, 0.62), "gnd": Vector3(0.46, 0.33, 0.25), "fog": Vector4(0.95, 0.70, 0.50, 0.004), "lamp": Vector4(1.15, 0.66, 0.28, 0.62)},
 	"dusk": {"dir": Vector3(-0.55, 0.62, 0.55), "sun": Vector3(0.86, 0.68, 0.80), "sky": Vector3(0.46, 0.46, 0.74), "gnd": Vector3(0.34, 0.28, 0.34), "fog": Vector4(0.60, 0.52, 0.78, 0.006), "lamp": Vector4(1.35, 0.82, 0.40, 0.55)},
 	"night": {"dir": Vector3(0.45, 0.72, 0.50), "sun": Vector3(0.30, 0.40, 0.66), "sky": Vector3(0.20, 0.25, 0.46), "gnd": Vector3(0.12, 0.12, 0.20), "fog": Vector4(0.10, 0.14, 0.28, 0.012), "lamp": Vector4(1.6, 0.90, 0.40, 0.60)},
+	"moon": {"dir": Vector3(0.45, 0.76, 0.46), "sun": Vector3(0.52, 0.66, 1.02), "sky": Vector3(0.36, 0.42, 0.74), "gnd": Vector3(0.20, 0.22, 0.34), "fog": Vector4(0.20, 0.28, 0.52, 0.010), "lamp": Vector4(1.5, 0.95, 0.50, 0.60)},
 	"room": {"dir": Vector3(-0.42, 0.78, 0.46), "sun": Vector3(0.84, 0.70, 0.54), "sky": Vector3(0.62, 0.56, 0.52), "gnd": Vector3(0.42, 0.33, 0.25), "fog": Vector4(0.2, 0.15, 0.1, 0.0), "lamp": Vector4(0.9, 0.58, 0.28, 0.45)},
 }
 static func mood(n: String) -> void:

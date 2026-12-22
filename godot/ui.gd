@@ -10,7 +10,7 @@ const DARK := Color("#3b2114")
 const RED := Color("#d63f2c")
 const GOLD := Color("#ffd06a")
 const RING := {"fire": Color("#e8573a"), "water": Color("#3f86dc"), "wind": Color("#38ac8c"), "earth": Color("#b57a44"), "sky": Color("#8a5fd0")}
-const RARE := {"COMMON": Color("#8a6845"), "RARE": Color("#2f6fd0"), "LEGEND": Color("#d8782a")}
+const RARE := {"COMMON": Color("#8a6845"), "RARE": Color("#2f6fd0"), "PAIRED": Color("#a03fa0"), "LEGEND": Color("#d8782a")}
 const ST := [["strike", "sword", "Strike"], ["guard", "shield", "Guard"], ["counter", "counter", "Counter"]]
 const FACES := 256.0
 
@@ -22,7 +22,10 @@ var faces: Texture2D
 var face_at := {}
 var tfaces: Texture2D      # and as their tales have shaped them
 var tface_at := {}
+var swords: Texture2D      # paired blades, a blade and a hilt laid over each other
+var sword_at := {}
 var reg := {}
+var mpics: Texture2D       # the three spirit masks
 var tf: Font
 var bf: Font
 var ci: RID
@@ -66,6 +69,9 @@ func _ready() -> void:
 		face_at = JSON.parse_string(FileAccess.get_file_as_string("res://art/faces.json"))
 		tfaces = load("res://art/tfaces.webp")
 		tface_at = JSON.parse_string(FileAccess.get_file_as_string("res://art/tfaces.json"))
+	swords = load("res://art/swords.webp")
+	sword_at = JSON.parse_string(FileAccess.get_file_as_string("res://art/swords.json"))
+	mpics = load("res://art/masks.webp")
 	tf = load("res://font/title.ttf")
 	bf = load("res://font/body.ttf")
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -172,6 +178,75 @@ func face(id: String, c: Vector2, d: float, dim := false, form := "") -> void:
 		col(Color(0.55, 0.5, 0.5, 0.75) if dim else Color.WHITE))
 
 
+# A paired blade, d points across. dark: only its outline, for one you haven't made.
+func sword(id: String, c: Vector2, d: float, dark := false, spin := 0.0) -> void:
+	var e := d * S * zs
+	for k in game.blades.parts(id):
+		if not sword_at.has(k): continue
+		var q: Array = sword_at[k]
+		draw_set_transform(P(c), spin)
+		draw_texture_rect_region(swords, Rect2(-e / 2.0, -e / 2.0, e, e), Rect2(q[0] * 160.0, q[1] * 160.0, 160.0, 160.0), col(Color(0.12, 0.07, 0.10, 0.82) if dark else Color.WHITE))
+	draw_set_transform(Vector2.ZERO)
+
+
+# A spirit mask, d points across.
+func mask_pic(m: String, c: Vector2, d: float, tint := Color.WHITE, spin := 0.0) -> void:
+	var e := d * S * zs
+	draw_set_transform(P(c), spin)
+	draw_texture_rect_region(mpics, Rect2(-e / 2.0, -e / 2.0, e, e), Rect2(game.masks.ORDER.find(m) * 384.0, 0, 384, 384), col(tint))
+	draw_set_transform(Vector2.ZERO)
+
+
+# The button that changes your mask: shows the one you wear, or a faint one when your face is bare.
+func mask_btn(c: Vector2, r: float) -> void:
+	var on: String = game.masks.worn()
+	begin("mask", c)
+	rnd("d_sky" if on != "" else "d_earth", c, r, Color(1.08, 1.08, 1.08) if last_over == "mask" else Color.WHITE)
+	mask_pic(on if on != "" else game.masks.owned()[0], c + Vector2(0, -r * 0.06), r * (1.9 if on != "" else 1.45), Color.WHITE if on != "" else Color(1, 0.95, 0.85, 0.42))
+	end()
+	add_hot("mask", Rect2(c - Vector2.ONE * (r + 6.0), Vector2.ONE * (r + 6.0) * 2.0), func(): if world_open(): game.queued["mask"] = true)
+
+
+# A spirit gives you its face.
+func draw_mask() -> void:
+	var c: Dictionary = game.masks.card
+	var M: Dictionary = game.masks.ALL[c.m]
+	var e := 1.0 - pow(1.0 - clampf((game.frame - c.born) / 18.0, 0.0, 1.0), 3.0)
+	scrim(0.55 * e)
+	A = e
+	var w := minf(W - 28.0, 440.0)
+	var vl := lines_of(M.verse, 16.0, w - 56.0, bf)
+	var fl := lines_of(c.foot, 14.0, w - 56.0, bf)
+	var d := minf(230.0, H * 0.34)
+	var h := 104.0 + vl.size() * 21.0 + 14.0 + fl.size() * 18.0 + 30.0
+	var y0 := (H - h - d * 0.80) / 2.0 + d * 0.80
+	var r := Rect2((W - w) / 2.0, y0 + (1.0 - e) * 30.0, w, h)
+	np("panel", r)
+	var m := r.get_center().x
+	var at := Vector2(m, r.position.y - d * 0.32)
+	for i in 12:   # slow rays of light behind it
+		var a0 := i * TAU / 12.0 + clock * 0.18
+		var p := PackedVector2Array([P(at), P(at + Vector2.from_angle(a0 - 0.10) * d * 0.95), P(at + Vector2.from_angle(a0 + 0.10) * d * 0.95)])
+		draw_polygon(p, PackedColorArray([col(Color(1, 0.88, 0.55, 0.55)), col(Color(1, 0.88, 0.55, 0.0)), col(Color(1, 0.88, 0.55, 0.0))]))
+	mask_pic(c.m, at + Vector2(0, 5.0 * sin(clock * 2.0)), d * (0.6 + 0.4 * e), Color.WHITE, 0.05 * sin(clock * 1.4))
+	var y := r.position.y + d * 0.20
+	tx(game.nice(c.head), Vector2(m, y + 14), 14.0, SUB, 1, bf)
+	fit(M.name, Vector2(m, y + 43), 27, w - 48, Color("#7a4fb8"), 1)
+	fit(M.does, Vector2(m, y + 66), 16, w - 40, RED, 1)
+	y += 76.0
+	for l in vl:
+		tx(l, Vector2(m, y + 16), 16.0, INK, 1, bf)
+		y += 21.0
+	y += 10.0
+	for l in fl:
+		tx(l, Vector2(m, y + 13), 14.0, SUB, 1, bf)
+		y += 18.0
+	if game.frame - c.born > 24: pic("i_down", Vector2(m, r.end.y - 14 + 2.0 * sin(clock * 5.0)), 15, RED)
+	A = 1.0
+	hot.clear()
+	add_hot("maskcard", Rect2(0, 0, W, H), func(): game.queued["a"] = true)
+
+
 # Words. pos is on the baseline; al is 0 left, 1 middle, 2 right.
 func tx(t: String, pos: Vector2, size: float, c := INK, al := 0, font: Font = null, line := 0.0, lc := DARK) -> float:
 	var f := font if font else tf
@@ -195,6 +270,18 @@ func tw(t: String, size: float, font: Font = null) -> float:
 func fit(t: String, pos: Vector2, size: float, w: float, c := INK, al := 0, font: Font = null, line := 0.0) -> float:
 	var n := tw(t, size, font)
 	return tx(t, pos, size * minf(1.0, w / maxf(n, 1.0)), c, al, font, line)
+
+
+# The same, with the lines made about as long as each other.
+func even(t: String, size: float, w: float, font: Font = null) -> Array:
+	var best := lines_of(t, size, w, font)
+	var n := best.size()
+	while n > 1 and w > 60.0:
+		w -= 8.0
+		var l := lines_of(t, size, w, font)
+		if l.size() > n: break
+		best = l
+	return best
 
 
 func lines_of(t: String, size: float, w: float, font: Font = null) -> Array:
@@ -390,11 +477,13 @@ func point_up(idx: int, px: Vector2) -> void:
 func background_tap(px: Vector2) -> void:
 	if game.summary != null:
 		game.queued["b"] = true
+	elif game.mode == "forge" and game.menus.is_empty():
+		game.queued["a"] = true
 	elif reading() or game.ending != null or (game.mode == "title" and game.menus.is_empty()):
 		game.queued["a"] = true
 	elif not game.menus.is_empty():
 		var m: Dictionary = game.menus[-1]
-		if m.cancel and m.kind in ["list", "pause", "options", "map", "book"]: game.queued["b"] = true
+		if m.cancel and m.kind in ["list", "pause", "options", "map", "book", "rack"]: game.queued["b"] = true
 	elif world_open():
 		var c: Vector2i = game.w3d.screen_cell(main.to_stage(px))
 		if game.walk_to(c.x, c.y):
@@ -513,6 +602,8 @@ func draw_menus() -> void:
 		"title": draw_title_menu(m)
 		"map": draw_map(m)
 		"book": draw_book(m)
+		"pair": draw_pair(m)
+		"rack": draw_rack(m)
 		"buttons":
 			if game.card != null: draw_list(game.card, false)
 			draw_buttons(m)
@@ -645,7 +736,8 @@ func draw_row(m: Dictionary, i: int, row: Dictionary, r: Rect2, live: bool) -> v
 		face(row.who, Vector2(x + 22, cy), 54.0, row.get("dim", false), row.get("form", ""))
 		x += 52.0
 	elif row.has("item"):
-		pic("t_" + row.item, Vector2(x + 22, cy), 50)
+		if "+" in row.item: sword(row.item, Vector2(x + 22, cy), 58)
+		else: pic("t_" + row.item, Vector2(x + 22, cy), 50)
 		x += 52.0
 	elif row.has("i"):
 		disc(row.get("c", "red"), row.i, Vector2(x + 17, cy), 17)
@@ -891,6 +983,10 @@ func draw_summary() -> void:
 	if sp.likes != "":
 		pic("t_" + sp.likes, Vector2(x + 13, y + 12), 28)
 		tx("Loves " + game.nice(game.D.items[sp.likes].name).to_lower(), Vector2(x + 32, y + 17), 13.5, SUB, 0, bf)
+	var mk: String = game.masks.of(s.id)
+	if mk != "":
+		mask_pic(mk, Vector2(x + cw - 13, y + 11), 30, Color.WHITE if game.masks.has(mk) else Color(1, 1, 1, 0.6))
+		tx(game.masks.ALL[mk].name if game.masks.has(mk) else "A gift at bond %d" % game.masks.TRUST, Vector2(x + cw - 33, y + 17), 13.5, SUB, 2, bf)
 	hot.clear()
 	round_btn("close", "b_close", Vector2(r.end.x - 24, r.position.y + 22), 19, func(): game.queued["b"] = true)
 
@@ -916,7 +1012,7 @@ func draw_hud() -> void:
 		var y := top + (1.0 - a) * -20.0
 		var name_: String = game.nice(game.region)
 		var ob: String = game.objective()
-		var cw := clampf(maxf(tw(name_, 17), tw(ob, 13, bf)) + 76.0, 160.0, W - (150.0 if not wide else 260.0))
+		var cw := clampf(maxf(tw(name_, 17), tw(ob, 13, bf)) + 76.0, 160.0, W - ((150.0 if not wide else 260.0) + (57.0 if not touch and not game.masks.owned().is_empty() else 0.0)))
 		np("panel_s", Rect2(14, y, cw, 62))
 		disc("red", "map", Vector2(40, y + 31), 18)
 		add_hot("map", Rect2(14, y, cw, 62), func(): if world_open(): game.queued["map"] = true)
@@ -934,6 +1030,9 @@ func draw_hud() -> void:
 		var bx := W - 38.0
 		round_btn("bag", "b_bag", Vector2(bx, y + 28), 23, func(): if world_open(): game.queued["bag"] = true)
 		round_btn("menu", "b_menu", Vector2(bx - 57, y + 28), 23, func(): if world_open(): game.queued["start"] = true)
+		if not touch and not game.masks.owned().is_empty():
+			mask_btn(Vector2(bx - 114, y + 28), 23)
+			tx("F", Vector2(bx - 114, y + 66), 12, CREAM, 1, tf, 1.6)
 		if not touch:
 			tx("B", Vector2(bx, y + 66), 12, CREAM, 1, tf, 1.6)
 			tx("Esc", Vector2(bx - 57, y + 66), 12, CREAM, 1, tf, 1.6)
@@ -957,6 +1056,7 @@ func draw_hud() -> void:
 		A = 1.0
 		var tc := Vector2(W - 66, H - low - 80)
 		round_btn("talk", "b_talk" if act != "" else "b_talk_off", tc, 38, func(): game.queued["a"] = true, act)
+		if not game.masks.owned().is_empty(): mask_btn(tc + Vector2(-60, -56), 25)
 		if game.G.party.size() > 0:
 			round_btn("pal", "b_pal", tc + Vector2(-78, 22), 25, game.call_pal, game.nice(game.name_of(game.G.party[0])))
 	elif act != "" and game.goal.is_empty() and not game.player.moving:
@@ -995,6 +1095,16 @@ func draw_guide() -> void:
 		np("panel_s", r)
 		pic("i_down", Vector2(r.position.x + 14 if left else r.end.x - 14, r.get_center().y), 13, RED, {"left": PI / 2, "right": -PI / 2, "up": PI, "down": 0.0}[wy[0]])
 		tx(wy[1], Vector2(r.position.x + (27.0 if left else 12.0), r.position.y + 17.5), 13.5)
+	A = full
+	for n in game.world.npcs:      # someone is dreaming
+		if not n.get("asleep", false) or n.hidden or n.get("stir", false) or not w3.people.has(n.id): continue
+		var ac = w3.people[n.id]
+		if absf(n.x + 0.5 - me.x) > 9.0 or absf(n.y + 0.5 - me.z) > 9.0: continue
+		var z0 := on_ground(ac.position.x, ac.position.z, ac.tall + 0.05)
+		for i in 3:
+			var k := fmod(clock * 0.42 + i / 3.0, 1.0)
+			A = full * sin(k * PI)
+			tx("z", z0 + Vector2(8.0 + 16.0 * k + 3.0 * sin(k * 9.0), -34.0 * k), 13.0 + 9.0 * k, CREAM, 1, tf, 2.0, Color("#5a4a9a"))
 	A = full
 	if not game.show_way: return
 	var way: Array = game.guide.follow()
@@ -1061,7 +1171,7 @@ func draw_map(m: Dictionary) -> void:
 		var bid := "land%d" % i
 		begin(bid, b.get_center())
 		np("row_on" if i == m.cur else "row", b)
-		var hollow: bool = a in G.HOLLOWS
+		var hollow: bool = a in G.HOLLOWS or a in G.SECRETS
 		var ix := b.position.x + (24.0 if hollow and wide else 14.0)
 		if wide: pic("i_paw" if hollow else "i_map", Vector2(ix + 3, b.get_center().y), 15, RED if been else SUB)
 		var tx_ := ix + 15.0 if wide else b.position.x + 9.0
@@ -1206,9 +1316,12 @@ func draw_book(m: Dictionary) -> void:
 	y += 7.0
 	var fav: String = sp.get("likes", "")
 	var facts := [["i_map", "Found in", G.homes(id)]]
-	if G.homes(id) == "": facts = [["i_map", "Found in", "The heart of the Blight" if id == "magatsu" else ("It found you" if id == "kohaku" else "Kaito's side")]]
+	if G.homes(id) == "": facts = [["i_map", "Found in", "The heart of the Blight" if id == "magatsu" else ("It found you" if id == "kohaku" else ("A long night, ended" if id == "naobi" else "Kaito's side"))]]
 	if fav != "" and F.friends.has(id): facts.append(["i_heart", "Loves", game.nice(game.D.items[fav].name)])
 	facts.append(["i_paw", "On the road", game.D.field[sp.ring].about.to_lower()])
+	var mk: String = game.masks.of(id)
+	if mk != "" and F.friends.has(id):
+		facts.append(["i_star", "Its gift", game.masks.ALL[mk].name + ("" if game.masks.has(mk) else ", at bond %d" % game.masks.TRUST)])
 	for f in facts:
 		pic(f[0], Vector2(x + 11, y + 11), 16, RED)
 		var lw := tx(f[1], Vector2(x + 25, y + 16), 13.5, SUB, 0, bf)
@@ -1346,7 +1459,7 @@ func draw_battle() -> void:
 			var id := "st%d" % i
 			var r := Rect2(ar[0].position.x - (push if wide else 0.0), y0 - (3 - i) * (hs + gap) + gap if wide else y0 + i * (hs + gap), cw, hs)
 			var sel: bool = stance == i
-			choice(id, r, ["red", "blue", "gold"][i], ST[i][1], ST[i][2], SUBS[i], sel, "")
+			choice(id, r, ["red", "blue", "gold"][i], ST[i][1], ST[i][2], SUBS[i], sel, "", 1 if i == 0 and game.blades.strong(B.enemy.id) else 0)
 			if sel: pic("i_check", Vector2(r.end.x - 15, r.get_center().y), 15, Color("#c8761c"))
 			if row == 0 and cur == i and not touch: focus_ring(r, 11)
 			if m != null: add_hot(id, r.grow(gap / 2.0), func(): m.tap = ["stance", i])
@@ -1404,15 +1517,319 @@ func draw_bond(sh: Rect2, B, m) -> void:
 	if not wide: r.position.y += sh.position.y - battle_sheet().position.y
 	if B.bond >= 100 and m != null:
 		if last_over == "kz" and hover_moved: m.row = 2; m.cur = 0
-		pill("kz", "red", r, "Kizuna Strike", "", 21, func(): m.tap = ["kizuna"], true)
-		var hw := tw("Kizuna Strike", 21) / 2.0
-		for sx in [-1, 1]: pic("i_knot", r.get_center() + Vector2(sx * (hw + 26), 0), 24, GOLD, clock * 0.8 * sx)
+		var word: String = game.blades.strike_name()
+		var own: bool = game.blades.mate() != ""
+		pill("kz", "gold" if own else "red", r, word, "", 21, func(): m.tap = ["kizuna"], true)
+		var hw := tw(word, 21) / 2.0
+		for sx in [-1, 1]: pic("i_knot", r.get_center() + Vector2(sx * (hw + 26), 0), 24, CREAM if own else GOLD, clock * 0.8 * sx)
 		return
 	var b := Rect2(r.position + Vector2(0, 7), Vector2(w, 30))
 	np("panel_s", b)
 	pic("i_knot", b.position + Vector2(20, 15), 18, RED)
 	var tl := tx("Bond", b.position + Vector2(34, 20.5), 15, RED)
 	bar(Rect2(b.position + Vector2(44 + tl, 9), Vector2(w - 58 - tl, 12)), B.bond_show / 100.0, Color("#f08040") if B.bond_show < 100 else Color("#ffb84a"))
+
+
+# Little words that float up over whoever they happened to.
+func draw_pops() -> void:
+	var B = game.B
+	if B == null or not B.has("pops"): return
+	var ar = main.arena
+	var n := 0
+	for p in B.pops:
+		var t: float = (game.frame - p.start) / 60.0
+		if t > 1.3: continue
+		var who = {"foe": ar.foe, "me": ar.pal, "sam": ar.sam}.get(p.at, ar.sam)
+		if who == null: continue
+		var c: Vector2 = main.from_stage(ar.cam.unproject_position(who.position + Vector3(0, who.tall + 0.12, 0))) / S
+		c.y -= 14.0 + 34.0 * (1.0 - pow(1.0 - t / 1.3, 2.0)) + 20.0 * (n % 3)
+		n += 1
+		A = clampf(t * 8.0, 0.0, 1.0) * clampf((1.3 - t) * 3.0, 0.0, 1.0)
+		tx(p.t, Vector2(clampf(c.x, 60, W - 60), maxf(c.y, top + 100.0)), 19, p.c, 1, tf, 2.4)
+	A = 1.0
+
+
+# The name of a legend's own strike, across the screen
+func draw_legend() -> void:
+	var B = game.B
+	if B == null or B.get("legend") == null or B.fx == null: return
+	var t: float = (game.frame - B.fx.start) / 60.0
+	A = clampf(t * 5.0, 0.0, 1.0) * clampf((1.5 - t) * 3.0, 0.0, 1.0)
+	if A > 0.0:
+		var y := H * (0.24 if wide else 0.22)
+		var sz := 44.0 if wide else 33.0
+		var w := minf(tw(B.legend.name, sz), W - 40.0)
+		draw_style(Rect2(W / 2.0 - w / 2.0 - 40, y - sz * 0.92, w + 80, sz * 1.36), 14, Color(0.10, 0.05, 0.09, 0.55))
+		fit(B.legend.name, Vector2(W / 2.0 + (1.0 - clampf(t * 3.0, 0.0, 1.0)) * 60.0, y), sz, W - 40.0, Color("#fff2c8"), 1, tf, 3.0)
+	A = 1.0
+
+
+# ------------------------------------------------------------------ paired blades
+# How close you and a spirit are: hearts filled up to its bond, a mark where a blade needs it
+func hearts(at: Vector2, have: int, need: int, size := 11.0) -> float:
+	var n := maxi(5, need)
+	for i in n: pic("i_heart", at + Vector2(i * (size + 2.0), 0), size, RED if i < have else (Color("#c9ae88") if i < need else Color(0.8, 0.7, 0.55, 0.45)))
+	return n * (size + 2.0)
+
+
+func draw_pair(m: Dictionary) -> void:
+	var B = game.blades
+	var r := _card(m, minf(W - 24.0, 720.0 if wide else 440.0), minf(H - top - low - 8.0, 470.0 if wide else 440.0 + 77.0 * ceilf(m.items.size() / float(m.cols))))
+	coin(int(game.G.mon), r.end.x - 34, r.position.y - 22, 16)
+	var ids: Array = m.items
+	var cols: int = m.cols
+	var gw := 316.0 if wide else r.size.x
+	var cw := (gw - 7.0 * (cols - 1)) / cols
+	var rows := ceilf(ids.size() / float(cols))
+	var ch := minf(cw, (r.size.y - 7.0 * (rows - 1)) / rows) if wide else minf(cw, 70.0)
+	for i in ids.size():
+		var id: String = ids[i]
+		var b := Rect2(r.position + Vector2((i % cols) * (cw + 7.0), (i / cols) * (ch + 7.0)), Vector2(cw, ch))
+		var bid := "pr%d" % i
+		var on: bool = id in m.sel
+		begin(bid, b.get_center())
+		np("row_on" if on else "row", b)
+		var s = B.best(id)
+		face(id, b.get_center() + Vector2(0, -3), minf(ch, cw) * 0.94, false, game.tales.form(s))
+		var lv: int = B.bond(id)
+		draw_style(Rect2(b.position.x + 4, b.end.y - 21, 23.0 + 7.5 * str(lv).length(), 17), 8.5, Color(1, 0.97, 0.9, 0.9))
+		pic("i_heart", Vector2(b.position.x + 13, b.end.y - 12), 13, RED if lv > 0 else Color("#c9ae88"))
+		tx(str(lv), Vector2(b.position.x + 21, b.end.y - 7.5), 12.5, INK)
+		if on: disc("gold", "check", Vector2(b.end.x - 10, b.position.y + 10), 10)
+		elif m.sel.size() > 0 and B.real(B.key(id, m.sel[0])):   # already made with the one you picked
+			var k: String = B.key(id, m.sel[0])
+			if B.forged(k): pic("i_sword", Vector2(b.end.x - 12, b.position.y + 12), 14, Color("#a03fa0"))
+			elif B.legend(k) and B.missing(k).is_empty(): pic("i_star", Vector2(b.end.x - 12, b.position.y + 12), 15 + 1.5 * sin(clock * 4.0), Color("#e09020"))
+		end()
+		if m.row == 0 and m.cur == i and not touch: focus_ring(b, 12)
+		add_hot(bid, b, pick.bind(m, i))
+		if hover_moved and last_over == bid:
+			m.cur = i
+			m.row = 0
+	var x := r.position.x + (gw + 22.0 if wide else 0.0)
+	var y := r.position.y if wide else r.position.y + rows * (ch + 7.0) + 8.0
+	var w := r.end.x - x
+	var full: bool = m.sel.size() == 2
+	var id: String = B.key(m.sel[0], m.sel[1]) if full else ""
+	var real: bool = full and B.real(id)
+	var known: bool = real and B.forged(id)
+	var leg: bool = real and B.legend(id)
+	# what comes out of the fire
+	var sh := 132.0 if wide else 118.0
+	var box := Rect2(x, y, w, sh)
+	var g: Color = B.glow(id) if real else Color("#e8d6b4")
+	draw_style(box, 18, Color("#3a2430").lerp(g, 0.16) if real else Color("#ead9b8"))
+	if real:
+		var cc := box.get_center() - Vector2(0, 4)
+		for i in 3: draw_circle(P(cc), (62.0 - i * 16.0 + 3.0 * sin(clock * 2.0 + i)) * S, col(Color(g, 0.10 if known else 0.07)))
+		sword(id, cc + Vector2(0, 2.0 * sin(clock * 1.6)), sh * 1.12, not known)
+		if known: tx(B.name_of(id), Vector2(box.get_center().x, box.end.y - 10), 17, CREAM, 1, tf, 1.8)
+		else: tx("A legend is waiting" if leg else "Nobody has seen this one", Vector2(box.get_center().x, box.end.y - 10), 14, Color(g).lerp(CREAM, 0.6), 1, bf)
+	else:
+		var word := "Pick two spirits" if m.sel.is_empty() else ("Now pick another" if m.sel.size() == 1 else "These two can't be forged")
+		tx(word, box.get_center() + Vector2(0, 6), 17, SUB, 1)
+	for i in 2:
+		var fc := Vector2(box.position.x + 34 if i == 0 else box.end.x - 34, box.position.y + 36)
+		if i < m.sel.size(): face(m.sel[i], fc, 54.0, false, game.tales.form(B.best(m.sel[i])))
+		else: draw_style(Rect2(fc - Vector2(20, 20), Vector2(40, 40)), 20, Color(1, 1, 1, 0.35))
+	y += sh + 10.0
+	if m.sel.is_empty():
+		for l in lines_of("Any two spirits who trust you make a sword that only they can make. It cuts with both their rings.", 14.5, w - 6, bf):
+			tx(l, Vector2(x + 3, y + 13), 14.5, SUB, 0, bf)
+			y += 19.5
+	else:
+		for sp in m.sel:
+			var t: Array = B.TRAIT[sp]
+			var ring: String = game.SP(sp).ring
+			disc(ring, game.ring_icon(ring), Vector2(x + 11, y + 13), 10.5)
+			fit(t[0], Vector2(x + 29, y + 11), 15, w - 100)
+			hearts(Vector2(r.end.x - 60, y + 6), B.bond(sp), B.BOND_LEGEND if leg else B.BOND, 10.0)
+			fit(t[1], Vector2(x + 29, y + 27), 13, w - 30, SUB, 0, bf)
+			y += 36.0
+	if leg and not known:
+		for l in lines_of(B.LEGENDS[id].riddle, 14, w - 6, bf):
+			tx(l, Vector2(x + 3, y + 13), 14, Color("#b0611a"), 0, bf)
+			y += 18.0
+		y += 3.0
+	if not full:
+		A = 1.0
+		return
+	var miss: Array = B.missing(id)
+	var cost: int = B.price(id) if real else 0
+	if real and miss.is_empty() and int(game.G.mon) < cost: miss = ["You need %d mon" % cost]
+	var bh := 48.0
+	var br := Rect2(x, r.end.y - bh, w, bh)
+	var jolt: float = 5.0 * sin(clock * 50.0) if game.frame - m.nope < 16 else 0.0
+	for q in miss.slice(0, 3):
+		if y > br.position.y - 14.0: break
+		pic("i_x", Vector2(x + 10 + jolt, y + 9), 12, RED)
+		fit(q, Vector2(x + 24 + jolt, y + 14), 14, w - 26, Color("#a5442f"), 0, bf)
+		y += 19.0
+	if real:
+		var ready: bool = miss.is_empty()
+		if known:
+			hearts_stars(Vector2(x + w - 62, y + 9), B.stars(id))
+			tx("Temper", Vector2(x + 3, y + 14), 14, SUB, 0, bf)
+		pill("forge", "red" if ready else "dim", br, ("Temper again   " if known else "Forge   ") + str(cost), "flame", 20, func(): m.go = "forge", ready)
+		if m.row == 1 and not touch: focus_ring(br.grow(2), 20)
+		if hover_moved and last_over == "forge": m.row = 1
+	A = 1.0
+
+
+# How well a blade was made: three blows, three stars
+func hearts_stars(at: Vector2, n: int, size := 17.0, off := Color(0.75, 0.62, 0.45, 0.5)) -> void:
+	for i in 3: pic("i_star", at + Vector2(i * (size + 4.0), 0), size, Color("#eda234") if i < n else off)
+
+
+func draw_rack(m: Dictionary) -> void:
+	var B = game.blades
+	var r := _card(m, minf(W - 24.0, 720.0 if wide else 440.0), minf(H - top - low - 8.0, 470.0 if wide else 430.0 + 77.0 * minf(4.0, ceilf(m.items.size() / float(m.cols)))))
+	tx("%d of %d forged" % [B.made().size(), B.PAIRS.size() + B.LEGENDS.size()], Vector2(r.end.x - 30, r.position.y - 17), 13.5, SUB, 2, bf)
+	var ids: Array = m.items
+	var cols: int = m.cols
+	var gw := 316.0 if wide else r.size.x
+	var cw := (gw - 7.0 * (cols - 1)) / cols
+	var ch := minf(cw, 74.0)
+	var see: float = r.size.y if wide else minf(4.0, ceilf(ids.size() / float(cols))) * (ch + 7.0) - 7.0
+	var rows := int(ceilf(ids.size() / float(cols)))
+	var spare := maxf(0.0, rows * (ch + 7.0) - 7.0 - see)
+	if m.look != m.cur and m.look != -2:
+		m.scroll = clampf(m.scroll, (m.cur / cols + 1) * (ch + 7.0) - 7.0 - see, (m.cur / cols) * (ch + 7.0))
+	if m.look == -2 and not (game.held.values().filter(func(v): return v).is_empty()): m.look = -1
+	if ptr.is_empty(): m.scroll = clampf(m.scroll, 0.0, spare)
+	for i in ids.size():
+		var id: String = ids[i]
+		var by: float = r.position.y + (i / cols) * (ch + 7.0) - m.scroll
+		if by < r.position.y - ch * 0.4 or by > r.position.y + see - ch * 0.6: continue
+		var b := Rect2(Vector2(r.position.x + (i % cols) * (cw + 7.0), by), Vector2(cw, ch))
+		var bid := "bl%d" % i
+		begin(bid, b.get_center())
+		np("row_on" if i == m.cur else "row", b, Color.WHITE if B.forged(id) else Color(0.90, 0.86, 0.80))
+		sword(id, b.get_center(), ch * 1.12, not B.forged(id))
+		if B.legend(id): pic("i_star", Vector2(b.end.x - 11, b.position.y + 11), 13, Color("#e09020"))
+		if B.worn() == id: pic("i_check", Vector2(b.position.x + 12, b.position.y + 12), 14, Color("#4c9a34"))
+		end()
+		add_hot(bid, b, pick.bind(m, i), {"menu": m})
+		if hover_moved and last_over == bid:
+			m.cur = i
+			m.look = i
+	var id: String = ids[m.cur]
+	var known: bool = B.forged(id)
+	var leg: bool = B.legend(id)
+	var x := r.position.x + (gw + 22.0 if wide else 0.0)
+	var y := r.position.y if wide else r.position.y + see + 10.0
+	var w := r.end.x - x
+	var g: Color = B.glow(id)
+	var sh := 128.0
+	var box := Rect2(x, y, w, sh)
+	draw_style(box, 18, Color("#3a2430").lerp(g, 0.16))
+	for i in 3: draw_circle(P(box.get_center()), (64.0 - i * 16.0 + 3.0 * sin(clock * 2.0 + i)) * S, col(Color(g, 0.10)))
+	sword(id, box.get_center() + Vector2(0, 2.0 * sin(clock * 1.6)), sh * 1.18, not known)
+	if known: hearts_stars(Vector2(box.end.x - 62, box.position.y + 18), B.stars(id), 17.0, Color(1, 1, 1, 0.25))
+	y += sh + 24.0
+	fit(B.name_of(id) if known else "An unforged legend", Vector2(x + 2, y), 21, w - 4, INK)
+	if known or not leg:
+		for l in lines_of(B.verse(id), 14.5, w - 4, bf):
+			y += 19.0
+			tx(l, Vector2(x + 2, y), 14.5, SUB, 0, bf)
+	else:
+		for l in lines_of(B.LEGENDS[id].riddle, 14.5, w - 4, bf):
+			y += 19.0
+			tx(l, Vector2(x + 2, y), 14.5, Color("#b0611a"), 0, bf)
+		y += 22.0
+		tx("Work out which two spirits it means.", Vector2(x + 2, y), 13.5, SUB, 0, bf)
+	if known:
+		y += 14.0
+		for sp in B.two(id):
+			var t: Array = B.TRAIT[sp]
+			face(sp, Vector2(x + 14, y + 14), 32)
+			fit(t[0], Vector2(x + 36, y + 11), 15, w - 38)
+			fit(t[1], Vector2(x + 36, y + 27), 13, w - 38, SUB, 0, bf)
+			y += 36.0
+		if leg:
+			disc("gold", "sword", Vector2(x + 14, y + 14), 12)
+			fit(B.LEGENDS[id].strike, Vector2(x + 36, y + 11), 15, w - 38, Color("#b0611a"))
+			fit(B.LEGENDS[id].does, Vector2(x + 36, y + 27), 13, w - 38, SUB, 0, bf)
+			y += 36.0
+		tx("Strike x%.1f" % B.strike(id), Vector2(x + 2, y + 16), 15, INK)
+	A = 1.0
+
+
+# The ring that closes on the steel, and the new blade's name.
+func draw_forge() -> void:
+	var F = game.forge
+	var ar = main.arena
+	if F == null or not ar.fg.has("sword"): return
+	var B = game.blades
+	var g: Color = B.glow(F.id)
+	var at: Vector2 = main.from_stage(ar.cam.unproject_position(Vector3(0.04, 0.68 + ar.fg.lift, 0.05))) / S
+	var t: float = game.frame - F.start
+	if F.phase in ["beat", "ring", "pour"]:   # three marks for three blows
+		for i in 3:
+			var c := Vector2(W / 2.0 + (i - 1) * 40.0, top + 30.0)
+			disc("dim" if reg.has("d_dim") else "earth", "sword", c, 14)
+			if i < F.grades.size(): disc(["earth", "wind", "gold"][F.grades[i]], ["x", "check", "star"][F.grades[i]], c, 15)
+	if F.phase == "beat":
+		var u: float = (game.frame - F.beat) / 64.0
+		var big := 34.0
+		var rad := big + maxf(0.0, 1.0 - u) * (170.0 if wide else 140.0)
+		var near: float = absf(1.0 - u) * 64.0
+		var c := GOLD if near <= 6.0 else (Color("#fff3d0") if near <= 13.0 else Color(1, 1, 1, 0.85))
+		draw_arc(P(at), big * S, 0, TAU, 48, Color(0.15, 0.06, 0.04, 0.45), 9.0 * S, true)
+		draw_arc(P(at), big * S, 0, TAU, 48, Color(1, 0.96, 0.84, 0.95), 4.0 * S, true)
+		if u < 1.1:
+			draw_arc(P(at), rad * S, 0, TAU, 64, Color(0.15, 0.06, 0.04, 0.4), 8.0 * S, true)
+			draw_arc(P(at), rad * S, 0, TAU, 64, c, 4.6 * S, true)
+		if touch: tx("Tap!", at + Vector2(0, 84), 21, CREAM, 1, tf, 2.4)
+		else:
+			keycap("Z", at + Vector2(0, 74))
+			tx("or click", at + Vector2(0, 100), 13.5, CREAM, 1, tf, 1.8)
+	elif F.phase == "ring":
+		var q: int = F.grades[-1]
+		A = clampf(t * 0.2, 0, 1) * clampf((48.0 - t) / 12.0, 0, 1)
+		var pop := 1.0 + 0.5 * maxf(0.0, 1.0 - t / 8.0)
+		tx(["Clang", "Good", "Perfect!"][q], at + Vector2(0, -58 - t * 0.3), 34.0 * pop, [Color("#e8d8c0"), Color("#c8f0a8"), Color("#ffe08a")][q], 1, tf, 3.0)
+		if q > 0: draw_arc(P(at), (34.0 + t * 3.4) * S, 0, TAU, 64, col(Color(1.0, 0.9, 0.6, 0.7)), 4.0 * S, true)
+		A = 1.0
+	elif F.phase == "show":
+		var e := smoothstep(0.0, 1.0, clampf((t - 22.0) / 16.0, 0.0, 1.0))
+		var leg: bool = B.legend(F.id)
+		var w := minf(W * 0.46, 430.0) if wide else W - 28.0
+		var cx := W * 0.97 - w / 2.0 if wide else W / 2.0
+		var words := even(B.verse(F.id), 17, w - 48, bf)
+		var does := even(B.LEGENDS[F.id].strike + ": " + B.LEGENDS[F.id].does, 14.5, w - 48, bf) if leg else []
+		var h := 176.0 + words.size() * 22.0 + does.size() * 20.0 + (8.0 if leg else 0.0)
+		var y := (H - h) / 2.0 if wide else H - low - 46.0 - h
+		y += (1.0 - e) * 26.0
+		A = e
+		np("panel", Rect2(cx - w / 2.0, y, w, h))
+		if leg:
+			var lw := tw("Legendary pair", 15) + 54.0
+			pill("", "gold", Rect2(cx - lw / 2.0, y - 17, lw, 32), "Legendary pair", "star", 15)
+		y += 50.0
+		fit(B.name_of(F.id), Vector2(cx, y), 30, w - 44, INK, 1, tf)
+		y += 8.0
+		for l in words:
+			y += 22.0
+			tx(l, Vector2(cx, y), 17, Color("#8a5a3c"), 1, bf)
+		y += 24.0
+		var got := clampf((t - 40.0) / 12.0, 0.0, 1.0)
+		hearts_stars(Vector2(cx - 27, y), F.grades.count(2) if got > 0.0 else 0, 23.0)
+		y += 34.0
+		for sp in B.two(F.id):
+			var tr: Array = B.TRAIT[sp]
+			var ring: String = game.SP(sp).ring
+			var full: String = tr[0] + ": " + tr[1]
+			disc(ring, game.ring_icon(ring), Vector2(cx - w / 2.0 + 34, y - 5), 10.5)
+			fit(full, Vector2(cx - w / 2.0 + 52, y), 15.5, w - 76.0, INK, 0, bf)
+			y += 26.0
+		y += 4.0
+		for l in does:
+			tx(l, Vector2(cx, y), 14.5, Color("#c0452c"), 1, bf)
+			y += 20.0
+		A = clampf((t - 80.0) / 18.0, 0.0, 1.0) * (0.75 + 0.25 * sin(clock * 4.0))
+		tx("Tap to go on" if touch else "Press Z to go on", Vector2(cx, (y + 32.0) if wide else (H - low - 16.0)), 14, CREAM, 1, tf, 1.8)
+		A = 1.0
 
 
 func focus_ring(r: Rect2, rad: float) -> void:
@@ -1476,6 +1893,13 @@ func draw_popup() -> void:
 	A = a
 	var y := H * 0.27 - (1.0 - a) * 8.0
 	var t: String = game.nice(p.text)
+	if p.get("plain", false):
+		var pw := minf(tw(t, 16.0) + 34.0, W - 24.0)
+		var pr := Rect2((W - pw) / 2.0, top + (124.0 if not wide else 78.0) - (1.0 - a) * 8.0, pw, 38)
+		np("panel_s", pr)
+		fit(t, Vector2(W / 2.0, pr.position.y + 25), 16.0, pw - 26.0, INK, 1)
+		A = 1.0
+		return
 	var sz := minf(34.0, 34.0 * (W - 60) / maxf(tw(t, 34), 1.0))
 	tx(t, Vector2(W / 2.0, y), sz, CREAM, 1, tf, 3.2)
 	var hw := tw(t, sz) / 2.0
@@ -1573,8 +1997,12 @@ func _draw() -> void:
 	zs = 1.0
 	match game.mode:
 		"world": draw_hud()
-		"battle": draw_battle()
+		"battle":
+			draw_battle()
+			draw_pops()
+			draw_legend()
 		"title": draw_title()
+		"forge": draw_forge()
 	draw_popup()
 	if game.menus.is_empty() or game.menus[-1].kind != "buttons":
 		draw_menus()
@@ -1590,6 +2018,7 @@ func _draw() -> void:
 		coin(int(game.G.mon), W - 28, top + 19, 17)
 	if game.summary != null: draw_summary()
 	if game.tale_card != null: draw_tale()
+	if game.masks.card != null: draw_mask()
 	draw_ending()
 	if game.flash > 0:
 		draw_rect(Rect2(Vector2.ZERO, Vector2(W, H) * S), Color(1, 0.98, 0.92, minf(0.10 * game.flash, 0.6)))

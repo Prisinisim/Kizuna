@@ -132,3 +132,57 @@ func lineup(names: String, yaw: float) -> void:
 func where() -> String:
 	var g = m.game
 	return "%s %d,%d off %.1f,%.1f %s [%s] %s" % [g.world.area, g.player.x, g.player.y, g.player.ox, g.player.oy, g.player.facing, g.action_name(), str(g.tb.text).left(40) if g.tb != null else ""]
+func trust(lv := 30) -> void:    # every spirit, close to you, tales begun, all shards
+	var g = m.game
+	g.G.party = [] 
+	g.G.storage = []
+	for sp in g.blades.ORDER:
+		var s: Dictionary = g.make_spirit(sp, lv)
+		s.bp = 9999
+		g.tales.of(s).ch = 2
+		(g.G.party if g.G.party.size() < 3 else g.G.storage).append(s)
+	g.G.flags.shards = g.D.rings.duplicate()
+	g.G.flags.smith_met = true
+	g.G.flags.story_done = true
+	g.G.mon = 50000
+func forge(id: String) -> void:
+	m.game.busy = true
+	await m.game.blades.scene(id)
+	m.game.busy = false
+func menu(k: String) -> void:
+	m.game.busy = true
+	if k == "pair": await m.game.blades.pairing()
+	else: await m.game.blades.rack()
+	m.game.busy = false
+
+func leg(ar: String, id: String, foe: String) -> void:   # a fight with a legend in hand and the bond full
+	var g = m.game
+	trust(36)
+	g.blades.keep(id, 2)
+	g.G.equip.blade = id
+	var t: PackedStringArray = id.split("+")
+	for sp in [t[1], t[0]]:
+		var s = g.blades.best(sp)
+		g.G.party.erase(s); g.G.storage.erase(s)
+		g.G.party.insert(0, s)
+	while g.G.party.size() > 3: g.G.storage.append(g.G.party.pop_back())
+	var one: String = g.G.party[0].id
+	var s0 = g.G.party.pop_front()
+	fight(ar, one, foe, "wild", 36)
+	g.G.party[0] = s0
+	g.sam_hp_full() if g.has_method("sam_hp_full") else null
+func strike() -> void:
+	m.game.B.bond = 100
+func masks(m := "") -> void:
+	m_all()
+	m_set(m)
+func m_all() -> void: m.game.G.masks = ["kite", "kappa", "rabbit"]
+func m_set(k: String) -> void: m.game.G.mask = k
+func gift(id: String) -> void:       # a spirit whose bond is deep enough
+	var s: Dictionary = m.game.make_spirit(id, 14)
+	s.bp = 999
+	m.game.G.party.push_front(s)
+func visit(a: Array) -> void:
+	for k in a: m.game.G.flags.lands[k] = true
+func swapface(_id: String) -> void: m.game.G.masks = ["kappa"]
+func sum() -> void: m.game.summary = m.game.G.party[0]

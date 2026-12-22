@@ -7,7 +7,7 @@ extends Node3D
 const PITCH := 50.0      # camera angle down from level, degrees
 const FOV := 32.0
 const CH := 8            # props are drawn in squares of this many cells
-const MOOD := {"hotaru": "golden", "tenku": "dusk"}
+const MOOD := {"hotaru": "golden", "tenku": "dusk", "hotaru_glade": "moon"}
 const GRASS := {         # the colour of the grass in each place
 	"komori": Color(1, 1, 1), "tsurugi": Color(1.06, 0.98, 0.86), "hotaru": Color(1.10, 0.98, 0.80),
 	"kawase": Color(0.94, 1.02, 1.0), "fuuga": Color(0.98, 1.04, 0.90), "tenku": Color(0.86, 0.96, 1.06),
@@ -21,11 +21,16 @@ var room: Node3D
 const GAZE := 0.42         # people and spirits look up a little, so faces read from above
 var me: Actor
 var pal: Actor
+var wears := ""      # the paired blade on your back
 var pal_id := ""
 var trail: Array[Vector3] = []
 var people := {}
 var things := {}          # Vector2i -> {tile name: Node3D}
 var bubble: Sprite3D
+var veils := {}            # Vector2i -> bushes that part for the moon rabbit
+var worn_mask := ""
+var sink := 0.0
+var pal_sink := 0.0
 var ground_mat: ShaderMaterial
 var mood := ""
 var lmap: Texture2D
@@ -71,7 +76,8 @@ static func hash2(x: int, y: int) -> int:
 
 func tile(x: int, y: int) -> String:
 	if y < 0 or y >= game.world.h or x < 0 or x >= game.world.w:
-		return "tree"
+		var near: String = game.D.tiles[game.world.map[clampi(y, 0, game.world.h - 1)][clampi(x, 0, game.world.w - 1)]]
+		return near if near == "gap" or (near in ["water", "deepwater"] and game.world.def.get("open", false)) else "tree"
 	return game.D.tiles[game.world.map[y][x]]
 
 
@@ -112,6 +118,8 @@ func build() -> void:
 	add_child(holder)
 	people = {}
 	things = {}
+	veils = {}
+	game.masks.seen = 1.0 if game.masks.worn() == "rabbit" else 0.0
 	grass_nodes = []
 	mood = ""
 	pal = null
@@ -127,6 +135,10 @@ func build() -> void:
 		build_land()
 	me = Actor.new().setup("player", 0.86, [0, 6, 8][quality])
 	me.gaze = GAZE
+	wears = ""
+	worn_mask = ""
+	sink = 0.0
+	pal_sink = 0.0
 	holder.add_child(me)
 	for n in game.world.npcs:
 		var a := Actor.new()
@@ -197,10 +209,22 @@ func build_land() -> void:
 					things[Vector2i(x, y)] = {"bramble": prop(holder, "bramble", c, (hs % 4) * PI / 2)}
 				"boulder":
 					things[Vector2i(x, y)] = {"boulder": prop(holder, "boulder", c, hs * 0.0063)}
+				"veil":
+					veils[Vector2i(x, y)] = _veil(c, hs)
 				"mist":
 					things[Vector2i(x, y)] = {"mist": _mist(c)}
 				"deepwater", "stones":
 					things[Vector2i(x, y)] = {"stones": prop(holder, "step", c, hs * 0.0063)}
+
+
+func _veil(c: Vector3, hs: int) -> Node3D:
+	var n := Node3D.new()
+	n.position = c
+	holder.add_child(n)
+	for i in 2:
+		var at := Vector3((i - 0.5) * 0.46, 0, (0.14 if i == hs % 2 else -0.16))
+		batch(n, "bush%d" % (1 + (hs / 3 + i) % 3), [Transform3D(Basis(Vector3.UP, hs * 0.0063 + i * 2.0).scaled(Vector3.ONE * (1.02 + 0.12 * ((hs + i) % 3))), at)], [Color(0.34, 0.62, 0.20)])
+	return n
 
 
 func _mist(c: Vector3) -> Node3D:
@@ -223,12 +247,14 @@ func _mist(c: Vector3) -> Node3D:
 	return n
 
 
-# where wild grass grows, one dot per square: the ground under it is dark, with a clear edge
+# one dot per square: red where wild grass grows (dark ground with a clear edge), green where the
+# ground falls away, blue where a moonlit trail is hidden
 func wild_map(w: int, h: int) -> ImageTexture:
-	var im := Image.create(w + 2, h + 2, false, Image.FORMAT_L8)
-	for y in h:
-		for x in w:
-			if tile(x, y) == "tallgrass": im.set_pixel(x + 1, y + 1, Color.WHITE)
+	var im := Image.create(w + 2, h + 2, false, Image.FORMAT_RGB8)
+	for y in range(-1, h + 1):
+		for x in range(-1, w + 1):
+			var t := tile(x, y)
+			im.set_pixel(x + 1, y + 1, Color(float(t == "tallgrass"), float(t == "gap"), float(t == "veil")))
 	return ImageTexture.create_from_image(im)
 
 
@@ -478,6 +504,11 @@ func update_view(dt: float) -> void:
 	if p.look != Vector2.ZERO and p.look_for == p.facing: me.want_yaw = atan2(p.look.x, p.look.y)
 	me.turn = 22.0
 	if jump or snap_cam: me.snap()
+	var worn: String = game.blades.worn()
+	if worn != wears:
+		wears = worn
+		me.wield(game.blades.parts(worn) if worn != "" else [], true)
+	_masked(at, dt)
 	me.animate(dt)
 	_follow(at, dt, jump or snap_cam)
 	bubble.visible = false
@@ -487,6 +518,10 @@ func update_view(dt: float) -> void:
 		a.visible = not n.hidden
 		if n.hidden: continue
 		a.position = _spot(n)
+		if n.get("asleep", false):
+			if n.get("stir", false) and a.act == "faint": a.play("cheer")
+			elif not n.get("stir", false): a.act = "faint"
+			if n.get("stir", false): a.want_yaw = atan2(at.x - a.position.x, at.z - a.position.z)
 		if n.facing in ["up", "down", "left", "right"]: a.face(n.facing)
 		if snap_cam: a.snap()
 		if absf(at.x - a.position.x) + absf(at.z - a.position.z) < 16.0: a.animate(dt)
@@ -500,6 +535,48 @@ func update_view(dt: float) -> void:
 	_effects(at, dt)
 	_camera(at, dt)
 	Look.g("feet", Vector4(at.x, 0, at.z, 1))
+
+
+# What your mask does to you and to the land: swimming, gliding, moonlit trails.
+func _masked(at: Vector3, dt: float) -> void:
+	var M = game.masks
+	var m: String = M.worn()
+	if m != worn_mask:
+		worn_mask = m
+		me.put_mask(m)
+	me.air = M.sail()
+	var under := tile(floori(at.x), floori(at.z))
+	var wet := m == "kappa" and under in ["water", "deepwater"]
+	sink = lerpf(sink, 1.0 if wet else 0.0, 1.0 - exp(-dt * 9.0))
+	me.wet = sink
+	me.lift = -0.40 * sink + M.height()
+	var pw := 0.0
+	if pal:
+		var pt := tile(floori(pal.position.x), floori(pal.position.z))
+		pw = 1.0 if pt in ["water", "deepwater"] else 0.0
+		pal_sink = lerpf(pal_sink, pw, 1.0 - exp(-dt * 9.0))
+		var fl: float = pal.info.get("float", 0.0)
+		pal.wet = pal_sink
+		pal.lift = lerpf(pal.lift, (-pal.tall * 0.30 * pal_sink if fl <= 0.0 else 0.0) + M.height() * 1.15, 1.0 - exp(-dt * 10.0))
+	if ground_mat:
+		ground_mat.set_shader_parameter("rip_a", Vector4(at.x, at.z, sink, 0.30))
+		var pl: bool = pal != null and pal.info.get("float", 0.0) <= 0.0
+		ground_mat.set_shader_parameter("rip_b", Vector4(pal.position.x, pal.position.z, pal_sink, 0.26) if pl else Vector4.ZERO)
+		ground_mat.set_shader_parameter("seen", M.seen)
+	var s: float = move_toward(M.seen, 1.0 if m == "rabbit" else 0.0, dt * 1.6)
+	M.seen = s
+	for c in veils:
+		var n: Node3D = veils[c]
+		var k := clampf(s * 1.7 - 0.10 * (hash2(c.x, c.y) % 7), 0.0, 1.0)
+		k = k * k * (3.0 - 2.0 * k)
+		n.visible = k < 0.99
+		n.scale = Vector3(1.0 - 0.35 * k, 1.0 - 0.95 * k, 1.0 - 0.35 * k)
+		n.position.y = -0.12 * k
+		var far := Vector2(c.x + 0.5 - at.x, c.y + 0.5 - at.z).length()
+		if far < 9.0 and randf() < dt * lerpf(0.22, 1.5, s):
+			fx.add({"p": Vector3(c.x + randf(), lerpf(0.7, 0.08, s), c.y + randf()), "v": Vector3(0, 0.45, 0), "life": 1.6, "s": 0.15 + 0.05 * s, "c": Color(0.74, 0.86, 1.0), "k": Fx.GLOW, "a": 0.9, "sway": 0.3})
+	if sink > 0.5 and me.moving > 0.3 and randf() < dt * 14.0:
+		fx.add({"p": at + Vector3(randf_range(-0.3, 0.3), 0.06, randf_range(-0.25, 0.25)), "v": Vector3(randf_range(-0.5, 0.5), 1.3, randf_range(-0.3, 0.3)), "g": 4.0, "life": 0.45, "s": 0.10, "c": Color(0.92, 1.0, 1.0), "k": Fx.GLOW, "a": 0.7})
 
 
 # Lights, steam, sparkles and petals in the air around you.
@@ -573,6 +650,10 @@ func _follow(at: Vector3, dt: float, jump: bool) -> void:
 	if off.length() < 0.62:   # never stand inside the player
 		var side := Vector3(-off.z, 0, off.x) if off.length() > 0.05 else Vector3(0.7, 0, 0.1)
 		goal = at + (off + side.normalized() * 0.5).normalized() * 0.70
+	if tile(floori(goal.x), floori(goal.z)) == "gap" and game.masks.fly == null:   # nobody waits over thin air
+		for o in [Vector3(0.7, 0, 0.1), Vector3(-0.7, 0, 0.1), Vector3(0, 0, -0.7), Vector3(0, 0, 0.7)]:
+			var c := at + o as Vector3
+			if game.walkable(floori(c.x), floori(c.z)): goal = c
 	var was := pal.position
 	pal.position = pal.position.lerp(goal, 1.0 - exp(-dt * 13.0))
 	var mv := pal.position - was

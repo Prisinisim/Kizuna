@@ -9,6 +9,10 @@ void vertex() {
 	vec2 q = vec2(UV.x - 0.5, 0.5 - UV.y) * vec2(1.0, cu.a); q = vec2(q.x * ca - q.y * sa, q.x * sa + q.y * ca) * UV2.x;
 	vec3 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + INV_VIEW_MATRIX[0].xyz * q.x + INV_VIEW_MATRIX[1].xyz * q.y;
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(p, 1.0);
+	if (cu.r > 7.5 && cu.r < 9.5) {   // blade arcs and rings of light are never cut off by the ground they pass through
+		vec4 n = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(p, 1.0) + vec4(0.0, 0.0, min(UV2.x * 0.7, 2.2), 0.0));
+		POSITION.z = n.z / n.w * POSITION.w;
+	}
 }
 void fragment() {
 	vec2 p = (UV - 0.5) * 2.0; float r = length(p), al = 0.0; vec3 c = vc.rgb; int k = int(cu.r + 0.5);

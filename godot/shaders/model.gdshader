@@ -8,6 +8,7 @@ uniform float blink = 0.0;
 uniform vec4 lidc = vec4(0.98, 0.80, 0.68, 1.0);
 uniform float dissolve = 0.0;
 uniform bool cut = false;
+uniform float lit = 0.0;   // 1: the picture's alpha says where it glows
 varying vec4 lmv;
 varying vec4 mt;
 varying vec3 op;
@@ -85,7 +86,7 @@ void fragment() {
 		c = a * (0.50 + 0.42 * clamp(L, 0.0, 1.3));
 		if (blink > 0.0) { float cv = fract(UV.y * 5.3333333), ld = mix(-0.05, 0.86, blink); vec3 lc = s2l(lidc.rgb) * clamp(L, 0.0, 1.4) * 0.92; c = mix(c, lc, step(cv, ld)); c = mix(c, vec3(0.05, 0.02, 0.02), smoothstep(0.10, 0.05, abs(cv - ld))); }
 	}
-	c += a * mt.y * 4.0 * glowk;
+	c += a * mt.y * 4.0 * glowk * mix(1.0, at.a, lit);
 	if (dissolve > 0.0) { if (texture(detail, op.xy * 2.0 + op.z).b < dissolve * 1.1) discard; }
 	ALBEDO = finish(c, length(CAMERA_POSITION_WORLD - wp));
 }

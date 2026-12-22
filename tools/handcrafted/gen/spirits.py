@@ -396,9 +396,9 @@ def _(M):
     a=np.linspace(-2.2,2.2,15); q=h.z(f,-np.cos(a)*.10+.03,.46+np.sin(a)*.115)+A(0,0,.012); h.raw('moon',[clump(q,.042,.02,(0,0,1),(.05,.7,1.2,1.35,1.2,.7,.05),n=16,m=7)],'#ffd24a','metal',gloss=.5,emis=.25,ao=False)
     c=A(0,.245,.225); M.add('mochi',U(.01,ell(c,(.072,.064,.066))),lambda V,N:lerp(np.tile(H_('#ffd75e'),(len(V),1)),H_('#fff6c8'),ss(.0,.06,V[:,1]-c[1])),'skin',c-.10,c+.10,36,420,gloss=.55,emis=.22,j='body',aor=.04)
     collar(M,bd,(0,.385,.045),(0,.95,.3),.018,.013,b=.0185,c1='#6a5ac0',turns=9)
-@spirit('magatsu')
-def _(M):
-    PU,PD,MG=H_('#4a2a78'),H_('#1d1038'),H_('#c24aff'); M.joint('root',(0,.55,0)); M.joint('head',(0,1.10,.05),'root'); M.joint('armL',(.34,.95,.02),'root'); M.joint('armR',(-.34,.95,.02),'root')
+def oni(M,free=False):
+    # free: the same creature once the Blight has let go of it, white and gold, its mask mended
+    PU,PD,MG=(H_('#fffaf0'),H_('#f6d79a'),H_('#ffb52e')) if free else (H_('#4a2a78'),H_('#1d1038'),H_('#c24aff')); M.joint('root',(0,.55,0)); M.joint('head',(0,1.10,.05),'root'); M.joint('armL',(.34,.95,.02),'root'); M.joint('armR',(-.34,.95,.02),'root')
     for k in range(6): a=k/6*6.283+.5; M.joint(f't{k}',(np.sin(a)*.22,.50,np.cos(a)*.18),'root')
     # a cloak of boiling shadow: heavy locks that sweep down and curl up at the ends
     core=U(.12,ell((0,1.0,-.02),(.36,.28,.26)),ell((0,.66,-.02),(.30,.34,.24)),ell((0,.36,-.02),(.18,.24,.15))); M.add('core',lambda P:core(P)+.02*np.sin(P[:,1]*26+np.arctan2(P[:,0],P[:,2])*3),lambda V,N:lerp(np.tile(PD,(len(V),1)),PU,ss(.3,1.1,V[:,1])),'scale',(-.42,.1,-.35),(.42,1.35,.32),80,2600,gloss=.4,j='root',aor=.12)
@@ -410,21 +410,25 @@ def _(M):
         M.raw('cloak',join(ls),lambda V,N:lerp(lerp(np.tile(PU,(len(V),1)),PD,ss(.95,.45,V[:,1])),MG,ss(.55,.98,np.hypot(V[:,0],V[:,2]))*.95),'scale',gloss=.45,emis=lambda V,N:.24*ss(.65,1.0,np.hypot(V[:,0],V[:,2])),j=lambda V,k=k:[('root',np.ones(len(V))),(f't{k}',ss(.85,.45,V[:,1]))],aor=.12)
     mn=[]
     for i in range(15): a=np.linspace(-2.3,2.3,15)[i]; d=A(np.sin(a),np.cos(a)*.9,0); L_=.30+.12*np.cos(a)+.08*(i%2); p=A(0,1.32,-.07)+d*.15; mn.append(clump([p,p+d*L_*.5+A(0,.03,-.08),p+d*L_+A(np.sin(a)*.03,.10,-.10),p+d*L_*1.25+A(-np.sin(a)*.05,.20,-.06)],.085,.055,(0,.1,1),(.8,1.1,.75,.02),n=17,m=10))
-    M.raw('mane',join(mn),lambda V,N:lerp(np.tile(PD*1.3,(len(V),1)),MG,ss(.30,.62,np.linalg.norm(V-A(0,1.32,-.1),axis=1))*.8),'scale',gloss=.45,emis=lambda V,N:.25*ss(.36,.62,np.linalg.norm(V-A(0,1.32,-.1),axis=1)),j='head',aor=.10)
+    M.raw('mane',join(mn),lambda V,N:lerp(np.tile((PU if free else PD*1.3),(len(V),1)),MG,ss(.30,.62,np.linalg.norm(V-A(0,1.32,-.1),axis=1))*.8),'scale',gloss=.45,emis=lambda V,N:.25*ss(.36,.62,np.linalg.norm(V-A(0,1.32,-.1),axis=1)),j='head',aor=.10)
     M.add('skull',U(.06,ell((0,1.31,-.045),(.225,.250,.170)),ell((0,1.13,-.04),(.20,.16,.18))),lambda V,N:np.tile(PD,(len(V),1)),'scale',(-.3,.9,-.3),(.3,1.6,.2),60,900,gloss=.4,j='head',aor=.10)
-    h=Head(M,A(0,1.31,.10),.255); IV=H_('#f7efe0')
-    f=U(.2,ell((0,.10,-.05),(.88,.92,.62)),ell((0,-.42,.05),(.66,.62,.52))); f=U(.10,f,*[ell((m*.42,-.20,.40),(.28,.22,.22)) for m in(-1,1)],tube([(0,.12,.52),(0,-.18,.68)],[.05,.10],6),*[tube([(m*.12,.30,.55),(m*.42,.46,.52),(m*.70,.52,.30)],[.06,.10,.04],8) for m in(-1,1)]); f=Sub(f,U(.05,*[ell((m*.40,.08,.72),(.27,.17,.22)) for m in(-1,1)]),.10)
-    mo=lambda P:np.maximum(np.abs(P[:,1]+.60-.55*P[:,0]**2)-.085*np.sqrt(np.clip(1-(P[:,0]/.42)**2,0,1)),np.abs(P[:,0])-.42); f=Sub(f,lambda P:np.maximum(mo(P),.25-P[:,2]),.03); ck=lambda P:np.maximum(np.abs(P[:,0]-.20-.10*np.sin(P[:,1]*9)-.12*P[:,1])-.020*ss(.0,.9,P[:,1]),.02-P[:,1]); f=Sub(f,lambda P:np.maximum(ck(P),.1-P[:,2]),.01)
-    skn=h.eyes(f,'wild_gold',ex=.40,ey=.08,ew=.215,eu=.12,el=.115,tl=.085,rim='#5a0f1c',rw=.042,sz=1.0)
-    def mc(V,N): l=h.L(V); ax=np.abs(l[:,0]); C=np.tile(IV,(len(l),1)); C=lerp(C,H_('#d9c8b0'),.5*ss(.4,-.3,l[:,2]));  C=lerp(C,H_('#4a0f22'),ss(.02,-.01,mo(l))*(l[:,2]>.2)); return lerp(C,H_('#6a1f7a'),ss(.012,-.004,ck(l))*(l[:,2]>.1))
+    h=Head(M,A(0,1.31,.10),.255); IV=H_('#fffdf8' if free else '#f7efe0')
+    f=U(.2,ell((0,.10,-.05),(.88,.92,.62)),ell((0,-.42,.05),(.66,.62,.52))); f=U(.10,f,*[ell((m*.42,-.20,.40),(.28,.22,.22)) for m in(-1,1)],tube([(0,.12,.52),(0,-.18,.68)],[.05,.10],6),*[tube([(m*.16,.47,.52),(m*.42,.49,.52),(m*.70,.36,.34)] if free else [(m*.12,.30,.55),(m*.42,.46,.52),(m*.70,.52,.30)],[.06,.10,.04],8) for m in(-1,1)]); f=Sub(f,U(.05,*[ell((m*.40,.05 if free else .08,.72),(.27,.225 if free else .17,.22)) for m in(-1,1)]),.10)
+    mw=.045 if free else .085; mo=lambda P:np.maximum(np.abs(P[:,1]+.60-(.95 if free else .55)*P[:,0]**2)-mw*np.sqrt(np.clip(1-(P[:,0]/(.30 if free else .42))**2,0,1)),np.abs(P[:,0])-.42); f=Sub(f,lambda P:np.maximum(mo(P),.25-P[:,2]),.03); ck=lambda P:np.maximum(np.abs(P[:,0]-.20-.10*np.sin(P[:,1]*9)-.12*P[:,1])-.020*ss(.0,.9,P[:,1]),.02-P[:,1]); f=Sub(f,lambda P:np.maximum(ck(P),.1-P[:,2]),.01)
+    skn=h.eyes(f,'kohaku' if free else 'wild_gold',ex=.40,ey=.05 if free else .08,ew=.215,eu=.185 if free else .12,el=.17 if free else .115,tl=.0 if free else .085,rim='#7a3a1c' if free else '#5a0f1c',rw=.042,sz=1.0)
+    def mc(V,N): l=h.L(V); ax=np.abs(l[:,0]); C=np.tile(IV,(len(l),1)); C=lerp(C,H_('#d9c8b0'),.5*ss(.4,-.3,l[:,2]));  C=lerp(C,H_('#4a0f22'),ss(.02,-.01,mo(l))*(l[:,2]>.2)); return lerp(C,H_('#ffb21e' if free else '#6a1f7a'),ss(.022 if free else .012,-.004,ck(l))*(l[:,2]>.1))
     h.add('mask',skn,mc,'plain',(-1.0,-1.15,-.75),(1.0,1.15,.95),140,5600,gloss=.55,emis=lambda V,N:.5*ss(.01,-.004,ck(h.L(V)))*(h.L(V)[:,2]>.1),aor=.04)
-    h.raw('mark',[clump(h.z(f,np.array([m*.66,m*.60,m*.60,m*.54]),np.array([-.06,-.20,-.36,-.50]))+A(0,0,.004),.062,.022,(m*.5,0,1),(.1,1,.9,.05),n=14,m=7) for m in(-1,1)]+[clump(h.z(f,np.array([m*.44,m*.40,m*.39]),np.array([-.12,-.24,-.36]))+A(0,0,.004),.035,.018,(m*.3,0,1),(.1,1,.05),n=9,m=6) for m in(-1,1)]+[clump(h.z(f,np.array([0,0,0]),np.array([.80,.64,.44]))+A(0,0,.004),.065,.022,(0,0,1),(.1,1,.05),n=10,m=7)],'#c4263a','plain',gloss=.5,ao=False)
-    h.raw('teeth',[clump([A(x,-.555+.55*x*x+s*.0,.50-.2*x*x),A(x,-.60+.55*x*x-(.0 if s>0 else .0),.53-.2*x*x)],.055,.03,(0,0,1),(1,.7),n=4,m=6) for s in(1,) for x in np.linspace(-.27,.27,6)],'#ffe7a8','plain',gloss=.6,ao=False)
+    h.raw('mark',[clump(h.z(f,np.array([m*.66,m*.60,m*.60,m*.54]),np.array([-.06,-.20,-.36,-.50]))+A(0,0,.004),.062,.022,(m*.5,0,1),(.1,1,.9,.05),n=14,m=7) for m in(-1,1)]+[clump(h.z(f,np.array([m*.44,m*.40,m*.39]),np.array([-.12,-.24,-.36]))+A(0,0,.004),.035,.018,(m*.3,0,1),(.1,1,.05),n=9,m=6) for m in(-1,1)]+[clump(h.z(f,np.array([0,0,0]),np.array([.80,.64,.44]))+A(0,0,.004),.065,.022,(0,0,1),(.1,1,.05),n=10,m=7)],'#f2894a' if free else '#c4263a','plain',gloss=.5,ao=False)
+    if not free: h.raw('teeth',[clump([A(x,-.555+.55*x*x+s*.0,.50-.2*x*x),A(x,-.60+.55*x*x-(.0 if s>0 else .0),.53-.2*x*x)],.055,.03,(0,0,1),(1,.7),n=4,m=6) for s in(1,) for x in np.linspace(-.27,.27,6)],'#ffe7a8','plain',gloss=.6,ao=False)
     h.raw('horn',[clump([A(m*.46,.78,.05),A(m*.86,1.10,.06),A(m*1.12,1.56,.04),A(m*.98,2.08,.10)],.155,.14,(0,0,1),(1.15,.95,.62,.04),n=14,m=9) for m in(-1,1)],lambda V,N:lerp(np.tile(H_('#5a2a1a'),(len(V),1)),H_('#ffc84a'),ss(.85,1.35,h.L(V)[:,1])),'metal',gloss=.55,aor=.04)
     for m,s in((1,'L'),(-1,'R')):
         o=A(m*.62,.72,.26); hz=U(.03,ell(o,(.075,.060,.080)),*[tube([o+A(k*.036,.01,.03),o+A(k*.056,.015,.115),o+A(k*.058,-.030,.180)],[.030,.024,.006],8) for k in(-1.15,-.35,.4,1.15)],tube([o+A(-m*.05,.0,.0),o+A(-m*.10,-.01,.07),o+A(-m*.075,-.03,.125)],[.030,.022,.006],7),tube([A(m*.36,.92,.04),A(m*.52,.86,.12),o],[.075,.055,.052],8))
-        M.add('claw',hz,lambda V,N,o=o:lerp(np.tile(PD*1.4,(len(V),1)),MG,ss(.10,.19,V[:,2]-o[2])),'scale',np.minimum(A(m*.28,.60,-.06),A(m*.82,.60,-.06)),np.maximum(A(m*.28,1.02,.48),A(m*.82,1.02,.48)),64,1500,gloss=.5,j='arm'+s,aor=.06)
-    crystals(M,[((m*.24,1.12,.10),(m*.6,.8,.2),.15) for m in(-1,1)]+[((m*.33,1.02,.0),(m*.9,.6,-.1),.17) for m in(-1,1)]+[((m*.16,1.20,-.16),(m*.3,.9,-.6),.22) for m in(-1,1)],'#b04aff','root'); M.info=dict(kind='loose',float=.10)
+        M.add('claw',hz,lambda V,N,o=o:lerp(np.tile((PU if free else PD*1.4),(len(V),1)),MG,ss(.10,.19,V[:,2]-o[2])),'scale',np.minimum(A(m*.28,.60,-.06),A(m*.82,.60,-.06)),np.maximum(A(m*.28,1.02,.48),A(m*.82,1.02,.48)),64,1500,gloss=.5,j='arm'+s,aor=.06)
+    crystals(M,[((m*.24,1.12,.10),(m*.6,.8,.2),.15) for m in(-1,1)]+[((m*.33,1.02,.0),(m*.9,.6,-.1),.17) for m in(-1,1)]+[((m*.16,1.20,-.16),(m*.3,.9,-.6),.22) for m in(-1,1)],'#ffd97a' if free else '#b04aff','root'); M.info=dict(kind='loose',float=.10)
+@spirit('magatsu')
+def _(M): oni(M)
+@spirit('naobi')
+def _(M): oni(M,True)
 def make(n): M=Model(n); M.info=dict(kind='beast'); S[n](M); M.furtris=5000; M.save()
 if __name__=='__main__':
     for n in (sys.argv[1:] or S): make(n)

@@ -1052,7 +1052,7 @@ const DATA = {
      3,
      3,
      3,
-     3,
+     33,
      3,
      3,
      0,
@@ -1075,10 +1075,10 @@ const DATA = {
      3,
      3,
      3,
-     3,
-     3,
-     3,
-     3,
+     14,
+     33,
+     33,
+     33,
      3,
      3,
      0,
@@ -1646,6 +1646,31 @@ const DATA = {
      "blighted": true,
      "facing": "down",
      "text": []
+    },
+    {
+     "id": "lastlight",
+     "name": "MAGATSU",
+     "x": 12,
+     "y": 3,
+     "spirit": "magatsu",
+     "blighted": true,
+     "lv": 34,
+     "facing": "down",
+     "text": [
+      "..."
+     ]
+    },
+    {
+     "id": "z_komori_chochinbo",
+     "name": "CHOCHINBO",
+     "x": 8,
+     "y": 33,
+     "spirit": "chochinbo",
+     "asleep": true,
+     "facing": "down",
+     "text": [
+      "..."
+     ]
     }
    ],
    "signs": {
@@ -1695,6 +1720,10 @@ const DATA = {
     "19,34": {
      "item": "mochi",
      "n": 2
+    },
+    "3,41": {
+     "item": "elixir",
+     "n": 1
     }
    },
    "roam": [
@@ -2221,8 +2250,8 @@ const DATA = {
      3,
      0,
      0,
-     0,
-     0,
+     32,
+     32,
      3,
      3,
      3,
@@ -2241,10 +2270,10 @@ const DATA = {
     [
      3,
      3,
-     0,
+     14,
      12,
-     12,
-     0,
+     32,
+     32,
      0,
      0,
      3,
@@ -2265,8 +2294,8 @@ const DATA = {
      3,
      0,
      0,
-     1,
-     0,
+     32,
+     32,
      0,
      0,
      3,
@@ -2530,6 +2559,9 @@ const DATA = {
     "3,12": {
      "item": "onigiri",
      "n": 2
+    },
+    "2,3": {
+     "mon": 1200
     }
    },
    "warps": {
@@ -2680,9 +2712,9 @@ const DATA = {
      4,
      4,
      4,
-     4,
-     4,
-     4,
+     0,
+     14,
+     0,
      4,
      4,
      4,
@@ -2702,9 +2734,9 @@ const DATA = {
      4,
      4,
      4,
-     4,
-     4,
-     4,
+     0,
+     0,
+     0,
      4,
      4,
      4,
@@ -2897,6 +2929,10 @@ const DATA = {
     "5,11": {
      "item": "salve",
      "n": 1
+    },
+    "9,5": {
+     "item": "incense",
+     "n": 3
     }
    },
    "warps": {
@@ -3282,12 +3318,12 @@ const DATA = {
      2,
      2,
      2,
+     11,
      0,
      0,
-     0,
-     0,
-     0,
-     0,
+     31,
+     31,
+     31,
      0,
      3,
      3
@@ -3306,14 +3342,14 @@ const DATA = {
      0,
      2,
      2,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     12,
+     2,
+     2,
+     2,
+     2,
+     2,
+     31,
+     31,
+     31,
      0,
      3,
      3
@@ -3332,11 +3368,11 @@ const DATA = {
      0,
      2,
      2,
-     0,
-     0,
-     0,
-     0,
-     0,
+     2,
+     2,
+     2,
+     2,
+     2,
      0,
      0,
      0,
@@ -4081,6 +4117,40 @@ const DATA = {
        ]
       ]
      ]
+    },
+    {
+     "id": "tetsu",
+     "name": "TETSU",
+     "x": 17,
+     "y": 14,
+     "sprite": "smith",
+     "facing": "down",
+     "text": [
+      "TETSU: Mind the sparks."
+     ]
+    },
+    {
+     "id": "rematch",
+     "name": "KAITO",
+     "x": 16,
+     "y": 13,
+     "sprite": "rival",
+     "facing": "down",
+     "text": [
+      "KAITO: ..."
+     ]
+    },
+    {
+     "id": "z_tsurugi_ishikoma",
+     "name": "ISHIKOMA",
+     "x": 2,
+     "y": 23,
+     "spirit": "ishikoma",
+     "asleep": true,
+     "facing": "down",
+     "text": [
+      "..."
+     ]
     }
    ],
    "signs": {
@@ -4099,6 +4169,10 @@ const DATA = {
     "9,38": [
      "NORTH: TSURUGI TOWN",
      "WEST: KOMORI VILLAGE"
+    ],
+    "15,13": [
+     "EAST: Tetsu's forge.",
+     "Any two spirits, one blade."
     ],
     "14,30": [
      "EAST: a blocked nook.",
@@ -4225,6 +4299,10 @@ const DATA = {
     }
    ],
    "way": {
+    "15,13": [
+     "right",
+     "Tetsu's forge"
+    ],
     "14,30": [
      "right",
      "Boulder nook"
@@ -5378,8 +5456,8 @@ const DATA = {
      3
     ],
     [
-     3,
-     3,
+     33,
+     33,
      0,
      0,
      0,
@@ -6198,6 +6276,12 @@ const DATA = {
      "facing": "up",
      "need": "crest_hotaru",
      "block": "GUARD: The north road is for those who hold the FIRE CREST."
+    },
+    "0,15": {
+     "to": "hotaru_glade",
+     "x": 18,
+     "y": 9,
+     "facing": "left"
     }
    },
    "town": "hotaru",
@@ -7629,7 +7713,7 @@ const DATA = {
      0,
      0,
      0,
-     0,
+     11,
      0,
      2,
      2,
@@ -7646,8 +7730,8 @@ const DATA = {
      3
     ],
     [
-     3,
-     3,
+     4,
+     4,
      4,
      4,
      4,
@@ -7672,8 +7756,8 @@ const DATA = {
      3
     ],
     [
-     3,
-     3,
+     4,
+     4,
      4,
      4,
      4,
@@ -7698,8 +7782,8 @@ const DATA = {
      3
     ],
     [
-     3,
-     3,
+     4,
+     4,
      4,
      4,
      4,
@@ -7724,8 +7808,8 @@ const DATA = {
      3
     ],
     [
-     3,
-     3,
+     4,
+     4,
      4,
      4,
      4,
@@ -8167,6 +8251,10 @@ const DATA = {
     "9,38": [
      "NORTH: KAWASE PORT",
      "Ferries are closed until the Blight lifts."
+    ],
+    "9,23": [
+     "WEST: open water.",
+     "Fishermen talk of islands out there, past where any boat goes."
     ]
    },
    "doors": {
@@ -8228,6 +8316,30 @@ const DATA = {
      "facing": "up",
      "need": "crest_kawase",
      "block": "GUARD: The north road is for those who hold the WATER CREST."
+    },
+    "0,24": {
+     "to": "kawase_isle",
+     "x": 22,
+     "y": 8,
+     "facing": "left"
+    },
+    "0,25": {
+     "to": "kawase_isle",
+     "x": 22,
+     "y": 8,
+     "facing": "left"
+    },
+    "0,26": {
+     "to": "kawase_isle",
+     "x": 22,
+     "y": 8,
+     "facing": "left"
+    },
+    "0,27": {
+     "to": "kawase_isle",
+     "x": 22,
+     "y": 8,
+     "facing": "left"
     }
    },
    "town": "kawase",
@@ -8293,7 +8405,8 @@ const DATA = {
      "up",
      "Kawase Port"
     ]
-   }
+   },
+   "open": true
   },
   "kawase_dojo": {
    "map": [
@@ -9439,8 +9552,8 @@ const DATA = {
      3
     ],
     [
-     3,
-     3,
+     32,
+     32,
      0,
      0,
      0,
@@ -9465,8 +9578,8 @@ const DATA = {
      3
     ],
     [
-     3,
-     3,
+     32,
+     32,
      10,
      10,
      10,
@@ -9491,11 +9604,11 @@ const DATA = {
      3
     ],
     [
-     3,
-     3,
+     32,
+     32,
+     32,
      0,
-     0,
-     0,
+     11,
      0,
      0,
      0,
@@ -9517,9 +9630,9 @@ const DATA = {
      3
     ],
     [
-     3,
-     3,
-     1,
+     32,
+     32,
+     32,
      1,
      1,
      1,
@@ -9543,9 +9656,9 @@ const DATA = {
      3
     ],
     [
-     3,
-     3,
-     1,
+     32,
+     32,
+     32,
      1,
      3,
      1,
@@ -9569,8 +9682,8 @@ const DATA = {
      3
     ],
     [
-     3,
-     3,
+     32,
+     32,
      1,
      1,
      1,
@@ -9595,8 +9708,8 @@ const DATA = {
      3
     ],
     [
-     3,
-     3,
+     32,
+     32,
      1,
      1,
      1,
@@ -10198,6 +10311,11 @@ const DATA = {
     "14,26": [
      "EAST: a misty hollow.",
      "A strong wind could clear it."
+    ],
+    "4,17": [
+     "WEST: only sky.",
+     "On clear days you can see islands in the clouds.",
+     "You would need wings, or a very good kite."
     ]
    },
    "doors": {
@@ -10328,6 +10446,13 @@ const DATA = {
      "right",
      "Misty hollow"
     ]
+   },
+   "glide": {
+    "left": {
+     "to": "fuuga_shelf",
+     "x": 22,
+     "y": 7
+    }
    }
   },
   "fuuga_dojo": {
@@ -11755,11 +11880,11 @@ const DATA = {
      2,
      2,
      2,
-     0,
-     0,
-     0,
-     0,
-     0,
+     32,
+     32,
+     32,
+     32,
+     32,
      3,
      3
     ],
@@ -11781,8 +11906,8 @@ const DATA = {
      0,
      0,
      0,
-     0,
-     0,
+     32,
+     32,
      0,
      0,
      0,
@@ -11807,10 +11932,10 @@ const DATA = {
      3,
      0,
      0,
+     32,
+     32,
      0,
-     0,
-     3,
-     0,
+     14,
      0,
      3,
      3
@@ -11833,11 +11958,11 @@ const DATA = {
      0,
      0,
      0,
-     0,
-     0,
-     0,
-     0,
-     0,
+     32,
+     32,
+     32,
+     32,
+     32,
      3,
      3
     ],
@@ -12208,6 +12333,18 @@ const DATA = {
       "CASTLE GUARD: The castle is closed to visitors.",
       "The Blight came out of the west. From the old Ring Shrine Isle, they say."
      ]
+    },
+    {
+     "id": "z_tenku_toribi",
+     "name": "TORIBI",
+     "x": 21,
+     "y": 26,
+     "spirit": "toribi",
+     "asleep": true,
+     "facing": "down",
+     "text": [
+      "..."
+     ]
     }
    ],
    "signs": {
@@ -12261,6 +12398,10 @@ const DATA = {
    "chests": {
     "3,27": {
      "gear": "dragon_do"
+    },
+    "20,27": {
+     "item": "elixir",
+     "n": 3
     }
    },
    "warps": {
@@ -13100,6 +13241,1447 @@ const DATA = {
    "w": 8,
    "h": 6,
    "houses": []
+  },
+  "kawase_isle": {
+   "map": [
+    [
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     4,
+     0,
+     0,
+     3,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     0,
+     1,
+     1,
+     0,
+     0,
+     12,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     12,
+     0,
+     0,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     0,
+     1,
+     1,
+     1,
+     3,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     14,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     4,
+     0,
+     1,
+     1,
+     0,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     0,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     0,
+     3,
+     0,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     12,
+     0,
+     9,
+     0,
+     12,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     0,
+     12,
+     0,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     0,
+     0,
+     3,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     3,
+     1,
+     1,
+     0,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     0,
+     12,
+     0,
+     0,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     1,
+     1,
+     1,
+     12,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     0,
+     14,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     1,
+     1,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    [
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4
+    ]
+   ],
+   "indoor": false,
+   "npcs": [
+    {
+     "id": "z_kawase_isle_namazubo",
+     "name": "NAMAZUBO",
+     "x": 5,
+     "y": 13,
+     "spirit": "namazubo",
+     "asleep": true,
+     "facing": "down",
+     "text": [
+      "..."
+     ]
+    },
+    {
+     "id": "z_kawase_isle_kappachi",
+     "name": "KAPPACHI",
+     "x": 12,
+     "y": 8,
+     "spirit": "kappachi",
+     "asleep": true,
+     "facing": "down",
+     "text": [
+      "..."
+     ]
+    }
+   ],
+   "signs": {},
+   "doors": {},
+   "chests": {
+    "17,4": {
+     "gear": "tide_charm"
+    },
+    "4,14": {
+     "item": "elixir",
+     "n": 2
+    }
+   },
+   "warps": {
+    "23,3": {
+     "to": "kawase",
+     "x": 1,
+     "y": 25,
+     "facing": "right"
+    },
+    "23,4": {
+     "to": "kawase",
+     "x": 1,
+     "y": 25,
+     "facing": "right"
+    },
+    "23,5": {
+     "to": "kawase",
+     "x": 1,
+     "y": 25,
+     "facing": "right"
+    },
+    "23,6": {
+     "to": "kawase",
+     "x": 1,
+     "y": 25,
+     "facing": "right"
+    },
+    "23,7": {
+     "to": "kawase",
+     "x": 1,
+     "y": 25,
+     "facing": "right"
+    },
+    "23,8": {
+     "to": "kawase",
+     "x": 1,
+     "y": 25,
+     "facing": "right"
+    },
+    "23,9": {
+     "to": "kawase",
+     "x": 1,
+     "y": 26,
+     "facing": "right"
+    },
+    "23,10": {
+     "to": "kawase",
+     "x": 1,
+     "y": 26,
+     "facing": "right"
+    },
+    "23,11": {
+     "to": "kawase",
+     "x": 1,
+     "y": 26,
+     "facing": "right"
+    },
+    "23,12": {
+     "to": "kawase",
+     "x": 1,
+     "y": 26,
+     "facing": "right"
+    },
+    "23,13": {
+     "to": "kawase",
+     "x": 1,
+     "y": 26,
+     "facing": "right"
+    },
+    "23,14": {
+     "to": "kawase",
+     "x": 1,
+     "y": 26,
+     "facing": "right"
+    }
+   },
+   "regions": [
+    {
+     "name": "LILY ISLES",
+     "from": 0,
+     "wild": "isle",
+     "music": "route"
+    }
+   ],
+   "roam": [
+    {
+     "wild": "isle",
+     "n": 3
+    }
+   ],
+   "w": 24,
+   "h": 17,
+   "houses": [],
+   "way": {},
+   "secret": true,
+   "open": true
+  },
+  "fuuga_shelf": {
+   "map": [
+    [
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     32,
+     3,
+     0,
+     0,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     3,
+     0,
+     0,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     0,
+     1,
+     1,
+     0,
+     0,
+     32,
+     32,
+     32,
+     32,
+     32,
+     0,
+     0,
+     14,
+     0,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     0,
+     1,
+     1,
+     1,
+     0,
+     0,
+     32,
+     32,
+     32,
+     32,
+     12,
+     0,
+     0,
+     12,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     0,
+     12,
+     1,
+     1,
+     0,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     0,
+     0,
+     32,
+     32,
+     3,
+     0,
+     0,
+     32,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     32,
+     0,
+     0,
+     0,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     0,
+     0,
+     0,
+     12,
+     0,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     0,
+     1,
+     1,
+     0,
+     11,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     0,
+     1,
+     1,
+     0,
+     0,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     32,
+     0,
+     0,
+     0,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     3,
+     1,
+     1,
+     0,
+     0,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     0,
+     0,
+     3,
+     0,
+     0,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     12,
+     0,
+     0,
+     0,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     12,
+     0,
+     9,
+     0,
+     0,
+     32,
+     32,
+     32,
+     0,
+     0,
+     0,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     0,
+     0,
+     32,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     32,
+     32,
+     3,
+     0,
+     1,
+     1,
+     0,
+     12,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     32,
+     0,
+     12,
+     0,
+     32,
+     32,
+     32,
+     0,
+     1,
+     1,
+     1,
+     0,
+     14,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     0,
+     0,
+     3,
+     0,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32
+    ],
+    [
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32,
+     32
+    ]
+   ],
+   "indoor": false,
+   "npcs": [
+    {
+     "id": "z_fuuga_shelf_kamaita",
+     "name": "KAMAITA",
+     "x": 5,
+     "y": 3,
+     "spirit": "kamaita",
+     "asleep": true,
+     "facing": "down",
+     "text": [
+      "..."
+     ]
+    },
+    {
+     "id": "z_fuuga_shelf_takosuzume",
+     "name": "TAKOSUZUME",
+     "x": 13,
+     "y": 11,
+     "spirit": "takosuzume",
+     "asleep": true,
+     "facing": "down",
+     "text": [
+      "..."
+     ]
+    }
+   ],
+   "signs": {
+    "22,6": [
+     "CLOUD SHELF",
+     "The wind carries a kite about eight steps.",
+     "Look for an island straight ahead before you leap."
+    ]
+   },
+   "doors": {},
+   "chests": {
+    "15,2": {
+     "gear": "cloud_charm"
+    },
+    "15,12": {
+     "mon": 3000
+    }
+   },
+   "warps": {},
+   "regions": [
+    {
+     "name": "CLOUD SHELF",
+     "from": 0,
+     "wild": "shelf",
+     "music": "route"
+    }
+   ],
+   "roam": [
+    {
+     "wild": "shelf",
+     "n": 3
+    }
+   ],
+   "w": 24,
+   "h": 16,
+   "houses": [],
+   "way": {},
+   "secret": true,
+   "glide": {
+    "right": {
+     "to": "fuuga",
+     "x": 3,
+     "y": 18
+    }
+   }
+  },
+  "hotaru_glade": {
+   "map": [
+    [
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    [
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     0,
+     0,
+     0,
+     0,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    [
+     3,
+     3,
+     3,
+     3,
+     3,
+     0,
+     0,
+     12,
+     12,
+     0,
+     0,
+     0,
+     0,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    [
+     3,
+     3,
+     3,
+     3,
+     0,
+     12,
+     0,
+     4,
+     4,
+     4,
+     4,
+     0,
+     12,
+     0,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    [
+     3,
+     3,
+     3,
+     0,
+     0,
+     12,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     12,
+     0,
+     0,
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    [
+     3,
+     3,
+     3,
+     0,
+     12,
+     0,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     12,
+     1,
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    [
+     3,
+     3,
+     3,
+     0,
+     0,
+     12,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4,
+     0,
+     0,
+     1,
+     1,
+     1,
+     3,
+     3,
+     3
+    ],
+    [
+     3,
+     3,
+     3,
+     0,
+     12,
+     0,
+     0,
+     4,
+     4,
+     4,
+     4,
+     0,
+     12,
+     0,
+     0,
+     1,
+     1,
+     1,
+     3,
+     3
+    ],
+    [
+     3,
+     3,
+     3,
+     3,
+     0,
+     0,
+     0,
+     12,
+     0,
+     0,
+     0,
+     0,
+     12,
+     2,
+     2,
+     0,
+     0,
+     3,
+     3,
+     3
+    ],
+    [
+     3,
+     3,
+     3,
+     33,
+     33,
+     0,
+     0,
+     12,
+     12,
+     0,
+     12,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2
+    ],
+    [
+     3,
+     3,
+     14,
+     33,
+     3,
+     3,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    [
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     0,
+     0,
+     3,
+     0,
+     0,
+     1,
+     1,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    [
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    [
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3,
+     3
+    ]
+   ],
+   "indoor": false,
+   "npcs": [
+    {
+     "id": "z_hotaru_glade_kurohebi",
+     "name": "KUROHEBI",
+     "x": 12,
+     "y": 5,
+     "spirit": "kurohebi",
+     "asleep": true,
+     "facing": "down",
+     "text": [
+      "..."
+     ]
+    },
+    {
+     "id": "z_hotaru_glade_chochinbo",
+     "name": "CHOCHINBO",
+     "x": 8,
+     "y": 1,
+     "spirit": "chochinbo",
+     "asleep": true,
+     "facing": "down",
+     "text": [
+      "..."
+     ]
+    }
+   ],
+   "signs": {},
+   "doors": {},
+   "chests": {
+    "2,10": {
+     "gear": "moon_charm"
+    }
+   },
+   "warps": {
+    "19,9": {
+     "to": "hotaru",
+     "x": 2,
+     "y": 15,
+     "facing": "right"
+    }
+   },
+   "regions": [
+    {
+     "name": "MOONLIT GLADE",
+     "from": 0,
+     "wild": "glade",
+     "music": "route"
+    }
+   ],
+   "roam": [
+    {
+     "wild": "glade",
+     "n": 2
+    }
+   ],
+   "w": 20,
+   "h": 14,
+   "houses": [],
+   "way": {},
+   "secret": true
   }
  },
  "start_area": "komori",
@@ -13465,7 +15047,10 @@ const DATA = {
   "scroll",
   "pool",
   "rock",
-  "pillar"
+  "pillar",
+  "block",
+  "gap",
+  "veil"
  ],
  "tile_gfx": [
   "grass",
@@ -13575,7 +15160,10 @@ const DATA = {
   27,
   28,
   29,
-  30
+  30,
+  31,
+  32,
+  33
  ],
  "start": {
   "x": 11,
@@ -13654,7 +15242,8 @@ const DATA = {
   "namazubo",
   "kamaita",
   "tsukiusa",
-  "magatsu"
+  "magatsu",
+  "naobi"
  ],
  "font": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:/()+%>vx ",
  "rings": [
@@ -14365,6 +15954,36 @@ const DATA = {
     ]
    ],
    "about": "The Blight itself, given a shape. It feeds on broken promises."
+  },
+  "naobi": {
+   "name": "NAOBI",
+   "ring": "sky",
+   "hp": 90,
+   "atk": 64,
+   "def": 62,
+   "spd": 60,
+   "exp": 220,
+   "likes": "mochi",
+   "awakens": "???",
+   "learn": [
+    [
+     1,
+     "headbutt"
+    ],
+    [
+     1,
+     "moon_dash"
+    ],
+    [
+     1,
+     "glare"
+    ],
+    [
+     1,
+     "starfall"
+    ]
+   ],
+   "about": "What was under the mask all along. It keeps a light on for anyone who is late getting home."
   }
  },
  "partner": "kohaku",
@@ -14547,6 +16166,66 @@ const DATA = {
     "max": 30,
     "weight": 30
    }
+  ],
+  "isle": [
+   {
+    "spirit": "namazubo",
+    "min": 17,
+    "max": 20,
+    "weight": 40
+   },
+   {
+    "spirit": "kappachi",
+    "min": 17,
+    "max": 20,
+    "weight": 40
+   },
+   {
+    "spirit": "ishikoma",
+    "min": 17,
+    "max": 20,
+    "weight": 20
+   }
+  ],
+  "shelf": [
+   {
+    "spirit": "kamaita",
+    "min": 20,
+    "max": 23,
+    "weight": 40
+   },
+   {
+    "spirit": "takosuzume",
+    "min": 20,
+    "max": 23,
+    "weight": 30
+   },
+   {
+    "spirit": "toribi",
+    "min": 20,
+    "max": 23,
+    "weight": 30
+   }
+  ],
+  "glade": [
+   {
+    "spirit": "tsukiusa",
+    "min": 23,
+    "max": 26,
+    "weight": 35
+   },
+   {
+    "spirit": "chochinbo",
+    "min": 23,
+    "max": 26,
+    "weight": 35
+   },
+   {
+    "spirit": "hinoko",
+    "min": 23,
+    "max": 26,
+    "weight": 20
+   }
   ]
  },
  "encounter_chance": 0.04,
@@ -14673,6 +16352,28 @@ const DATA = {
    "rarity": "RARE",
    "about": "Your BOND fills 60% faster.",
    "bond": 1.6
+  },
+  "tide_charm": {
+   "name": "TIDE CHARM",
+   "slot": "charm",
+   "rarity": "RARE",
+   "about": "Bond fills 40% faster and your spirits gain 40% more EXP.",
+   "bond": 1.4,
+   "exp": 1.4
+  },
+  "cloud_charm": {
+   "name": "CLOUD CHARM",
+   "slot": "charm",
+   "rarity": "RARE",
+   "about": "Your BOND fills 80% faster.",
+   "bond": 1.8
+  },
+  "moon_charm": {
+   "name": "MOON CHARM",
+   "slot": "charm",
+   "rarity": "RARE",
+   "about": "Your spirits gain twice the EXP.",
+   "exp": 2.0
   }
  },
  "items": {

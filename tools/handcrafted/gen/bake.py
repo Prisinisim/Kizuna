@@ -21,7 +21,7 @@ def load(n):
         b=open(RAW+n+'.kzm','rb').read(); hl=struct.unpack('<I',b[:4])[0]; hd=json.loads(b[4:4+hl]); o=4+hl; V=np.frombuffer(b,'<f4',hd['n']*3,o).reshape(-1,3); F=np.frombuffer(b,'<i4',hd['f'],len(b)-hd['f']*4).reshape(-1,3); _m[n]=(V,F)
     return _m[n]
 def area(a):
-    A=D['areas'][a]; w,h=A['w'],A['h']; M=[[T[i] for i in r] for r in A['map']]; base='komori' if a=='komori' else a; th=TH[base]; g=np.random.default_rng(sum(map(ord,a))); tt=lambda x,y: M[y][x] if 0<=x<w and 0<=y<h else 'tree'
+    A=D['areas'][a]; w,h=A['w'],A['h']; M=[[T[i] for i in r] for r in A['map']]; base=a if a in TH else a.split('_')[0]; th=TH[base]; near_=lambda x,y: M[min(max(y,0),h-1)][min(max(x,0),w-1)]; off=lambda x,y: near_(x,y) if near_(x,y)=='gap' or near_(x,y)=='water' and A.get('open') else 'tree'; g=np.random.default_rng(sum(map(ord,a))); tt=lambda x,y: M[y][x] if 0<=x<w and 0<=y<h else off(x,y)
     L=roads.lines(a) if a in roads.R else []; road=lambda x,y: roads.near(L,x,y) if L else -9.; gates=roads.R.get(a,{}).get('gates',[])
     I=[]; put=lambda n,x,z,yaw=0.,s=1.,t=(1,1,1),sh=True: I.append((n,round(float(x),3),round(float(z),3),round(float(yaw),1),round(float(s),3),*[round(float(c),3) for c in t],sh))
     W={'water','deepwater','stones'}; solid={'tree'}
@@ -77,6 +77,7 @@ def area(a):
                 if any(n in W for n in nb) and .60<hh<.78: put('rock1' if hh<.69 else 'rock2',cx+g.uniform(-.2,.2)+(.3 if nb[1] in W else -.3 if nb[2] in W else 0),cz+(.38 if nb[0] in W else -.38 if nb[3] in W else 0),hh*3600,.55)
             if t=='path' and tt(x+1,y)=='path' and tt(x-1,y) in W and tt(x+2,y) in W: put('bridge',x+1,cz)
     if fr is not None: put('torii',12.0,fr+.5,0,1.24)
+    if a=='tsurugi': put('anvil',18.5,14.6,0,1.0); put('furnace',20.0,14.1,0,1.0); put('rack',18.5,13.35,0,.9)
     if a=='komori': put('torii',12.0,8.6,0,1.0); put('bench',5.7,49.35,0,1.0)
     # painted map
     WW,HH=(w+2*PAD)*PX,(h+2*PAD)*PX; S=4
@@ -87,7 +88,7 @@ def area(a):
     cellset=lambda S_:(lambda c,p:[c.drawRect(skia.Rect.MakeXYWH(x,y,1,1),p) for y in range(-PAD,h+PAD) for x in range(-PAD,w+PAD) if ext(x,y) in S_])
     def ext(x,y):  # roads run on past the edge of the map
         X,Y=min(max(x,0),w-1),min(max(y,0),h-1)
-        if (X,Y)!=(x,y): return 'path' if M[Y][X]=='path' and (X==x or Y==y) else 'tree'
+        if (X,Y)!=(x,y): return 'path' if M[Y][X]=='path' and (X==x or Y==y) else off(x,y)
         return M[y][x]
     def draw(c,p):
         p.setStyle(skia.Paint.kStroke_Style); p.setStrokeCap(skia.Paint.kRound_Cap); p.setStrokeJoin(skia.Paint.kRound_Join)

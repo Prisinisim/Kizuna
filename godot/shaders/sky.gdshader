@@ -13,6 +13,7 @@ uniform float asp = 1.78;
 uniform vec3 wood = vec3(0.4, 0.6, 0.3);
 uniform vec3 farc = vec3(0.5, 0.7, 0.4);
 uniform float trees = 1.0;
+uniform float dim = 1.0;
 varying vec2 uv;
 void vertex() { uv = UV; }
 float ridge(float x, float s) { return 0.5 + 0.23 * sin(x * 3.1 + s) + 0.15 * sin(x * 6.7 + s * 2.3) + 0.07 * sin(x * 14.9 + s * 5.1) + 0.03 * sin(x * 31.0 + s * 3.0); }
@@ -43,5 +44,5 @@ void fragment() {
 	vec3 land = mix(farc * 0.86, mix(farc * 1.12, lowc, 0.10), smoothstep(0.36, 0.62, bands)); land = mix(land, wood * 0.88, hedge * 0.3);
 	vec3 seac = farc + (lowc - farc) * smoothstep(0.56, 0.66, texture(nz, vec2(p.x * 0.5 + TIME * 0.002, p.y * 9.0)).r) * 0.45;
 	c = mix(c, mix(mix(land, seac, 1.0 - trees), farc, smoothstep(0.10, 0.16, dn) + (1.0 - smoothstep(0.0, 0.02, dn)) * 0.4), smoothstep(0.003, 0.0, p.y));
-	ALBEDO = c;
+	ALBEDO = c * dim;
 }

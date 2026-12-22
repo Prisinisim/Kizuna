@@ -37,6 +37,7 @@ func area(a: String, ticks: int) -> void:
 	var start := Vector2i(-1, -1)
 	# somewhere you can really arrive
 	for b in g.D.areas:
+		if b in ["kawase_isle", "fuuga_shelf", "hotaru_glade"]: continue
 		for set_ in [(warps if b == a else g.D.areas[b].get("warps", {})), (doors if b == a else g.D.areas[b].get("doors", {}))]:
 			for k in set_:
 				if set_[k] is Dictionary and set_[k].to == a: start = Vector2i(int(set_[k].x), int(set_[k].y))

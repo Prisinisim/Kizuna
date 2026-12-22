@@ -13,7 +13,7 @@ const KEYMAP = {
 	KEY_Z: "a", KEY_SPACE: "a", KEY_J: "a",
 	KEY_X: "b", KEY_BACKSPACE: "b", KEY_K: "b",
 	KEY_ENTER: "start", KEY_KP_ENTER: "start", KEY_ESCAPE: "start",
-	KEY_TAB: "select", KEY_B: "bag", KEY_I: "bag", KEY_M: "map",
+	KEY_TAB: "select", KEY_B: "bag", KEY_I: "bag", KEY_M: "map", KEY_F: "mask",
 	KEY_1: "k1", KEY_2: "k2", KEY_3: "k3", KEY_4: "k4",
 }
 const PIXELS := [650000.0, 1250000.0, 2600000.0]   # the most 3D dots drawn at each picture setting
@@ -139,7 +139,7 @@ func _process(delta: float) -> void:
 	if _veiled(dt): return
 	var want := showing
 	if game.mode == "battle" and game.B != null: want = "arena"
-	elif game.mode in ["title", "boot"]: want = "arena"
+	elif game.mode in ["title", "boot"] or (game.mode == "forge" and game.forge != null): want = "arena"
 	elif game.mode == "world" and not game.world.is_empty(): want = "world"
 	if want != showing:
 		showing = want
@@ -209,7 +209,7 @@ func _built(t0: int) -> void:
 
 
 func _must_build() -> bool:
-	if game.mode == "battle" and game.B != null: return arena.wanted() != arena.set_name_
+	if (game.mode == "battle" and game.B != null) or (game.mode == "forge" and game.forge != null): return arena.wanted() != arena.set_name_
 	if game.mode == "world" and not game.world.is_empty(): return not is_same(w3d.built_for, game.world)
 	return false
 

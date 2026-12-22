@@ -161,6 +161,13 @@ func step() -> void:
 		if style == "keys": await key("a")
 		else: await press(ui.get_viewport_rect().size * 0.5)
 		return
+	if g.masks.card != null:
+		if g.frame - g.masks.card.born < 60: await fr(4); return
+		log_("MASK " + g.masks.card.m)
+		await once("mask_" + g.masks.card.m)
+		if style == "keys": await key("a")
+		else: await press(ui.get_viewport_rect().size * 0.5)
+		return
 	if g.tb != null:
 		if "fight any more" in str(g.tb) and g.frame - cool > 900:
 			cool = g.frame

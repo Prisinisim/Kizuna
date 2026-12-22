@@ -21,6 +21,9 @@ const RING_COLORS := {
 var D: Dictionary = Data.DATA
 var guide               # knows the way: guide.gd
 var tales               # how spirits grow: tales.gd
+var masks               # spirit masks: masks.gd
+var blades              # swords forged from two spirits: blades.gd
+var forge = null        # the forging scene, while it plays
 var tale_card = null    # a page of a spirit's tale {s, head, big, verse, foot, form, born}
 var show_way := true    # the arrow on the ground
 var TID := {}          # tile name -> logical id
@@ -79,6 +82,9 @@ func _ready() -> void:
 	guide = load("res://guide.gd").new(self)
 	tales = load("res://tales.gd").new()
 	tales.g = self
+	blades = load("res://blades.gd").new()
+	blades.g = self
+	masks = load("res://masks.gd").new(self)
 	_load_settings()
 	snd = preload("res://sound.gd").new()
 	add_child(snd)
@@ -303,8 +309,12 @@ func item_row(id: String, right := "") -> Dictionary:
 	return {"item": id, "t": nice(D.items[id].name), "sub": nice(D.items[id].about), "right": right}
 
 
+func GR(id: String) -> Dictionary:   # any piece of gear, a paired blade too
+	return blades.gear(id) if "+" in id else D.gear[id]
+
+
 func gear_row(id: String, right := "") -> Dictionary:
-	var gr: Dictionary = D.gear[id]
+	var gr := GR(id)
 	return {"item": id, "t": nice(gr.name), "sub": nice(gr.about), "right": right, "rare": gr.rarity,
 		"on": G.equip.get(gr.slot, "") == id}
 
@@ -393,7 +403,7 @@ func power_of(s: Dictionary) -> int:
 func fresh_flags(intro_done: bool) -> Dictionary:
 	return {"chests": {}, "cleared": {}, "guardians": {}, "kaito_beaten": false, "shard": false,
 		"intro_done": intro_done, "respawn": [D.start_area, int(D.start.x), int(D.start.y)],
-		"beaten": {}, "crests": {}, "shards": {}, "visited": [D.start_area], "story_done": false, "seen": {}, "friends": {}, "lands": {D.start_area: true}}
+		"beaten": {}, "crests": {}, "shards": {}, "visited": [D.start_area], "story_done": false, "seen": {}, "friends": {}, "lands": {D.start_area: true}, "woken": {}}
 
 
 func new_game() -> void:
@@ -401,7 +411,7 @@ func new_game() -> void:
 		"area": D.start_area,
 		"player": {"x": int(D.intro_start.x), "y": int(D.intro_start.y), "facing": D.intro_start.facing},
 		"party": [], "storage": [], "bag": D.start_items.duplicate(true), "gear": [], "equip": {},
-		"mon": int(D.start_mon), "sam": {"hp": 1}, "flags": fresh_flags(false),
+		"mon": int(D.start_mon), "sam": {"hp": 1}, "flags": fresh_flags(false), "masks": [], "mask": "",
 	}
 
 
@@ -479,14 +489,16 @@ func load_game() -> bool:
 	G.mon = int(G.mon)
 	var known := []
 	for g in G.get("gear", []):
-		if D.gear.has(g):
+		if D.gear.has(g) or blades.real(g):
 			known.append(g)
 	G.gear = known
 	if not G.has("equip"):
 		G.equip = {}
 		for g in G.gear:
-			if not G.equip.has(D.gear[g].slot):
-				G.equip[D.gear[g].slot] = g
+			if not G.equip.has(GR(g).slot):
+				G.equip[GR(g).slot] = g
+	blades.fix_save()
+	masks.fix_save()
 	return true
 
 
@@ -544,6 +556,10 @@ func setup_world() -> void:
 			n.hidden = true
 		if n.id == "t5_kaito" and G.flags.beaten.has(n.id):
 			n.hidden = true
+		if n.id == "rematch" and (not G.flags.story_done or G.flags.get("kaito_free", false)):
+			n.hidden = true
+		if n.id == "lastlight" and (not G.flags.story_done or not G.flags.get("kaito_free", false) or G.flags.get("naobi_free", false) or blades.legends_made() < 3):
+			n.hidden = true
 	if G.flags.kaito_beaten and not npc("rival").is_empty():
 		npc("rival").hidden = true
 	if G.flags.intro_done and not npc("blight").is_empty():
@@ -558,6 +574,7 @@ func setup_world() -> void:
 	goal = []
 	goal_act = ""
 	goal_push = ""
+	masks.sleepers()
 	region = region_at(player.y)
 
 
@@ -584,7 +601,8 @@ func npc_at(x: int, y: int):
 
 
 func walkable(x: int, y: int) -> bool:
-	return not (tile_at(x, y) in D.solid) and npc_at(x, y) == null
+	var t := tile_at(x, y)
+	return (not (t in D.solid) or masks.opens(t)) and npc_at(x, y) == null
 
 
 func region_info(y: int) -> Dictionary:
@@ -636,6 +654,10 @@ func _pull(a: String, b: String) -> float:
 
 
 func pace() -> float:
+	return _pace() * (0.86 if masks.swimming() else 1.0)
+
+
+func _pace() -> float:
 	if steer.length() > 0.22:
 		return lerpf(0.7, RUN, clampf((steer.length() - 0.25) / 0.65, 0.0, 1.0))
 	return RUN if held.get("b", false) or running else WALK
@@ -741,6 +763,14 @@ func world_loop() -> void:
 			goal = []
 			await map_view()
 			continue
+		if is_pressed("mask"):
+			masks.swap()
+			continue
+		if frame % 20 == 0 and G.flags.intro_done and not masks.swimming():
+			var gift: Dictionary = masks.due()
+			if not gift.is_empty():
+				await masks.give(gift.s, gift.m)
+				continue
 		if is_pressed("a"):
 			goal = []
 			goal_act = ""
@@ -854,6 +884,8 @@ func walk_into(ax: int, v: Vector2, hits: Array) -> bool:
 			player.moving = false
 			await roam_battle(n)
 			return true
+		if c[ot] == here[ot] and await masks.walk_at(c, DIRS.find_key(c - here)):
+			return true
 	return false
 
 
@@ -931,8 +963,19 @@ func walk_to(cx: int, cy: int) -> bool:
 	# a shop counter is talked across
 	if act and D.tiles[tile_at(cx, cy)] != "counter" and n != null and not found and tile_at(cx, cy + 1) == TID.get("counter", -1):
 		return walk_to(cx, cy + 1)
+	var leap := ""
+	if not found and masks.worn() == "kite":   # the leap that lands nearest to it
+		for f in from:
+			for k in DIRS:
+				if absi(f.x - to.x) + absi(f.y - to.y) > 24 or tile_at(f.x + DIRS[k].x, f.y + DIRS[k].y) != TID.gap:
+					continue
+				var over: Dictionary = masks.landing(f, k)
+				if over.has("cell") and Vector2(over.cell - to).length() < near - 0.5:
+					near = Vector2(over.cell - to).length()
+					best = f
+					leap = k
 	if not found:
-		if near > 3.0:
+		if near > 3.0 and leap == "":
 			return false
 		end = best
 		act = false
@@ -955,7 +998,7 @@ func walk_to(cx: int, cy: int) -> bool:
 		p = _mid(cells[j])
 		goal.append(p)
 		i = j + 1
-	goal_act = ""
+	goal_act = leap
 	goal_push = ""
 	if act:
 		var last: String = DIRS.find_key(to - end)
@@ -995,7 +1038,10 @@ func interesting(x: int, y: int) -> bool:
 	var key := "%d,%d" % [x, y]
 	if npc_at(x, y) != null or world.def.get("signs", {}).has(key) or world.def.get("doors", {}).has(key):
 		return true
-	return D.tiles[tile_at(x, y)] in ["shrine", "chest", "bramble", "boulder", "mist", "deepwater", "lantern", "pool", "shelf", "scroll", "counter"]
+	var t: String = D.tiles[tile_at(x, y)]
+	if masks.verb(t) != "":
+		return true
+	return not masks.opens(tile_at(x, y)) and t in ["gap", "shrine", "chest", "bramble", "boulder", "mist", "deepwater", "lantern", "pool", "shelf", "scroll", "counter"]
 
 
 # The square the action button works on: the one before you, or, when you stand well to one
@@ -1040,7 +1086,9 @@ func action_name() -> String:
 		return "Read"
 	if world.def.get("doors", {}).has(key):
 		return "Enter" if world.def.doors[key] is Dictionary else "Knock"
-	return {"shrine": "Pray", "chest": "Open", "bramble": "Look", "boulder": "Look", "mist": "Look", "deepwater": "Look",
+	if masks.verb(t) != "":
+		return masks.verb(t)
+	return {"gap": "Look", "shrine": "Pray", "chest": "Open", "bramble": "Look", "boulder": "Look", "mist": "Look", "deepwater": "Look",
 		"lantern": "Look", "scroll": "Read", "shelf": "Look", "pool": "Look"}.get(t, "")
 
 
@@ -1095,6 +1143,7 @@ func change_area(to: String, x: int, y: int, facing: String) -> void:
 	G.area = to
 	G.player = {"x": x, "y": y, "facing": facing}
 	setup_world()
+	masks.fly_in_start()
 	G.flags.lands[to] = true
 	var town: String = world.def.get("town", "")
 	if town != "" and not world.indoor and not (town in G.flags.visited):
@@ -1107,6 +1156,7 @@ func change_area(to: String, x: int, y: int, facing: String) -> void:
 		await tick
 	fade = 0.0
 	popup = {"text": region, "start": frame, "until": frame + 150}
+	await masks.fly_in()
 	busy = false
 	await trainer_check()
 
@@ -1127,6 +1177,7 @@ func after_step() -> void:
 			return
 		await change_area(wp.to, int(wp.x), int(wp.y), wp.facing)
 		return
+	masks.stepped()
 	var r := region_at(player.y)
 	if r != region:
 		region = r
@@ -1171,6 +1222,8 @@ func interact(cell = null) -> void:
 		if across != null:
 			await talk(across)
 			return
+	if await masks.use(at, tname):
+		return
 	var signs: Dictionary = world.def.get("signs", {})
 	var doors: Dictionary = world.def.get("doors", {})
 	if signs.has(key):
@@ -1205,8 +1258,16 @@ func talk(n: Dictionary) -> void:
 	if not n.has("spirit"):
 		n.facing = OPPOSITE[player.facing]
 	busy = true
-	if n.id == "rival" and not G.flags.kaito_beaten:
+	if n.get("asleep", false):
+		await masks.wake(n)
+	elif n.id == "rival" and not G.flags.kaito_beaten:
 		await kaito_event()
+	elif n.id == "tetsu":
+		await blades.smith(n)
+	elif n.id == "rematch":
+		await blades.rematch(n)
+	elif n.id == "lastlight":
+		await blades.last_light(n)
 	elif n.get("roam", false):
 		await roam_battle(n)
 	elif n.id.begins_with("g_"):
@@ -1757,6 +1818,7 @@ func map_view() -> void:
 		lands.append(a)
 		if a == D.start_area:
 			lands.append_array(guide.HOLLOWS)
+		if guide.PARENT.has(a) and been(guide.PARENT[a]): lands.append(guide.PARENT[a])
 	var at: int = lands.find(str(world.area).split("_")[0]) if world.indoor else lands.find(world.area)
 	await browse({"kind": "map", "title": "Map", "items": lands, "lands": lands, "cur": maxi(at, 0), "cols": 1 if ui.wide else 3})
 
@@ -1915,15 +1977,21 @@ func gear_view() -> void:
 				r = gear_row(G.equip[slot], slot.capitalize())
 				r.erase("on")
 			lines.append(r)
+		if G.flags.get("smith_met", false):
+			lines.append({"t": "Paired blades", "sub": "%d of %d forged. Seven are legends." % [blades.made().size(), blades.PAIRS.size() + blades.LEGENDS.size()], "i": "book", "c": "sky"})
 		var c := await choose(lines, {"kind": "list", "title": "Gear", "rows": lines, "start": cur})
 		if c < 0:
 			return
+		if c == D.slots.size():
+			cur = c
+			await blades.rack()
+			continue
 		cur = c
 		var slot: String = D.slots[c]
 		var ids := []
 		var labels := []
 		for g in G.gear:
-			if D.gear[g].slot == slot and not (g in ids):
+			if GR(g).slot == slot and not (g in ids):
 				ids.append(g)
 				labels.append(gear_row(g))
 		if ids.is_empty():
@@ -1939,7 +2007,7 @@ func gear_view() -> void:
 			await say("You took off your " + slot.to_upper() + " gear.")
 		else:
 			G.equip[slot] = ids[g]
-			await say(["You equipped the " + D.gear[ids[g]].name + ".", D.gear[ids[g]].about])
+			await say(["You equipped the " + GR(ids[g]).name + ".", GR(ids[g]).about])
 
 
 func options_menu() -> void:
@@ -2123,7 +2191,7 @@ func price_of(kind: String, id: String) -> int:
 		return int(D.items[id].get("price", 50))
 	if D.gear_price.has(id):
 		return int(D.gear_price[id])
-	return {"COMMON": 600, "RARE": 1600, "LEGEND": 4000}.get(D.gear[id].rarity, 600)
+	return {"COMMON": 600, "RARE": 1600, "LEGEND": 4000}.get(GR(id).rarity, 600)
 
 
 func shop_menu(n: Dictionary) -> void:
@@ -2224,6 +2292,8 @@ func shop_sell() -> void:
 				r.have = int(G.bag[k])
 				labels.append(r)
 		for g in G.gear:
+			if "+" in g:   # nobody could pay what a paired blade is worth
+				continue
 			list.append({"kind": "gear", "id": g})
 			var gr := gear_row(g)
 			gr.price = price_of("gear", g) / 2
@@ -2238,7 +2308,7 @@ func shop_sell() -> void:
 		var e: Dictionary = list[c]
 		var value: int = price_of(e.kind, e.id) / 2
 		if e.kind == "gear":
-			var g: Dictionary = D.gear[e.id]
+			var g := GR(e.id)
 			if G.equip.get(g.slot, "") == e.id:
 				await say("You're wearing that. Take it off in the GEAR menu first.")
 				continue
@@ -2276,7 +2346,7 @@ func strike_power() -> float:
 func gear_mul(k: String) -> float:
 	var m := 1.0
 	for slot in G.get("equip", {}):
-		m *= float(D.gear[G.equip[slot]].get(k, 1))
+		m *= float(GR(G.equip[slot]).get(k, 1))
 	return m
 
 
@@ -2354,6 +2424,7 @@ func battle(opts: Dictionary) -> String:
 		"focus": 0.0, "glow": 0.0, "tale_col": null, "burst": false, "lure": false,
 		"shake": 0, "foe_lunge": 0, "me_lunge": 0, "sam_lunge": 0, "foe_sink": 0, "me_sink": 0,
 	}
+	blades.ready_fight()
 	for t in team:
 		G.flags.seen[t.id] = true
 	B.area = "shrine" if kind == "boss" else str(G.get("area", D.start_area))
@@ -2659,6 +2730,9 @@ func hit_foe(dmg: int, big: bool) -> void:
 func my_attack(move_id: String) -> void:
 	var me: Dictionary = B.party[B.me]
 	var kizuna := move_id == "kizuna"
+	if kizuna and blades.mate() != "":
+		await blades.legend_strike()
+		return
 	var mv: Dictionary
 	if kizuna:
 		mv = {"name": "KIZUNA STRIKE", "ring": SP(me.id).ring, "power": 90, "acc": 100}
@@ -2724,11 +2798,13 @@ func my_attack(move_id: String) -> void:
 func sam_strike() -> void:
 	if B.enemy.hp <= 0:
 		return
-	await say("You slash with your blade!")
+	await say("You slash with " + (blades.name_of(blades.worn()) if blades.worn() != "" else "your blade") + "!")
 	await lunge("sam")
-	var dmg := strike_power() * (0.9 + randf() * 0.2)
-	await hit_foe(max(1, int(round(dmg))), false)
-	await add_bond(15)
+	var cut: Dictionary = blades.cut()
+	var dmg: float = strike_power() * (0.9 + randf() * 0.2) * cut.m
+	await hit_foe(max(1, int(round(dmg))), cut.big)
+	await blades.after_cut(dmg)
+	await add_bond(blades.strike_bond(15))
 	var me: Dictionary = B.party[B.me]
 	if B.enemy.hp <= 0:
 		tales.finished()
@@ -2751,12 +2827,16 @@ func foe_attack(stance: String) -> void:
 	var mv: Dictionary = D.moves[mid]
 	var e: Dictionary = B.enemy
 	var me: Dictionary = B.party[B.me]
+	if await blades.foe_stopped():
+		return
 	await say(foe_label() + " used " + mv.name + "!")
 	if randf() * 100.0 >= float(mv.acc):
 		await say("The attack missed!")
 		return
 	if int(mv.power) == 0:
 		await status_move(mv, "foe")
+		return
+	if await blades.foe_misses():
 		return
 	var lured := false
 	if stance == "counter" and B.aim == "spirit" and tales.form(me) == "trickster" and randf() < 0.5:
@@ -2780,17 +2860,19 @@ func foe_attack(stance: String) -> void:
 		if stance == "counter":
 			await say("You read the attack and counter!")
 			await lunge("sam")
-			await hit_foe(max(1, int(round(dmg * 0.6 + strike_power() * 1.5))), true)
+			await hit_foe(max(1, int(round(dmg * 0.6 + strike_power() * 1.5) * blades.counter_mul())), true)
 			tales.countered(lured)
 			await add_bond(25)
 			return
 		if stance == "guard":
-			dmg *= 0.5
+			dmg *= blades.guard_mul()
 		var dmg_i: int = max(1, int(floor(dmg)))
-		G.sam.hp = max(1 if B.kind == "intro" else 0, G.sam.hp - dmg_i)
+		var least := 1 if B.kind == "intro" or (dmg_i >= G.sam.hp and blades.hold_on()) else 0
+		G.sam.hp = max(least, G.sam.hp - dmg_i)
 		await blink("sam_blink", false)
 		await animate_hp("sam")
 		if stance == "guard":
+			await blades.guarded()
 			await say("Your guard softened the blow.")
 			await add_bond(10)
 		return
@@ -2801,7 +2883,7 @@ func foe_attack(stance: String) -> void:
 	var mult := float(D.chart.get(mv.ring, {}).get(SP(me.id).ring, 1))
 	d2 *= mult * rnd
 	if stance == "guard" or stance == "leap":
-		d2 *= 0.5
+		d2 *= blades.guard_mul() if stance == "guard" else 0.5
 	var di: int = max(1, int(floor(d2)))
 	me.hp = max(1 if B.kind == "intro" else 0, me.hp - di)
 	await blink("me_blink", mult > 1)
@@ -2812,6 +2894,7 @@ func foe_attack(stance: String) -> void:
 	elif mult < 1:
 		await say("It's not very strong...")
 	if stance == "guard":
+		await blades.guarded()
 		await say("You shielded " + name_of(me) + ".")
 		tales.shielded()
 		await add_bond(10)
@@ -2848,6 +2931,8 @@ func after_hit() -> String:
 		await say("You fall to one knee...")
 		return "lose"
 	var me: Dictionary = B.party[B.me]
+	if me.hp <= 0 and await blades.rise():
+		return ""
 	if me.hp <= 0:
 		B.show_aim = false
 		await sink("me")
@@ -2871,6 +2956,7 @@ func next_foe() -> void:
 	B.foe_i += 1
 	B.enemy = B.team[B.foe_i]
 	B.foe_stage = {"atk": 0, "def": 0}
+	blades.new_foe()
 	B.foe_hp = float(B.enemy.hp)
 	B.foe_sink = 0
 	B.foe_x = 170.0
@@ -2901,7 +2987,7 @@ func battle_turns() -> String:
 		await intro_hint()
 		if B.bond >= 100 and not B.bond_told:
 			B.bond_told = true
-			await say(["Your BOND is full!", "KIZUNA STRIKE is ready!"])
+			await say(["Your BOND is full!", blades.strike_name().to_upper() + " is ready!"])
 		var act := await choose_action()
 		set_text(null)
 		var r := ""
@@ -2961,6 +3047,10 @@ func battle_turns() -> String:
 					r = await after_hit()
 					if r != "":
 						break
+		if r == "win" or r == "lose":
+			return r
+		await blades.turn_end()
+		r = await after_hit()
 		if r == "win" or r == "lose":
 			return r
 	return ""

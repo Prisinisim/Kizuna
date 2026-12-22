@@ -6,6 +6,8 @@ const TOWNS := ["tsurugi", "hotaru", "kawase", "fuuga", "tenku"]
 # the places on the map, south to north, with the hollows that hang off Komori
 const LANDS := ["komori", "tsurugi", "hotaru", "kawase", "fuuga", "tenku"]
 const HOLLOWS := ["komori_ash", "komori_quarry", "komori_pond"]
+const PARENT := {"kawase": "kawase_isle", "fuuga": "fuuga_shelf", "hotaru": "hotaru_glade"}
+const SECRETS := ["kawase_isle", "fuuga_shelf", "hotaru_glade"]   # only a mask can take you there
 const SPOTS := {   # which spirit waits in which hollow, and its ring
 	"fire": ["komori_ash", "g_hinoko", "Free the fire spirit in Ash Hollow", "Burn the thorns in the Bamboo Grove"],
 	"earth": ["komori_quarry", "g_tsuchimaru", "Free the earth spirit in Mossy Quarry", "Move the boulder in the Bamboo Grove"],
@@ -24,7 +26,7 @@ func _init(game) -> void:
 # {text, area, cells: where to stand or go, face: true if you act on it rather than step in it}
 func quest() -> Dictionary:
 	var f: Dictionary = g.G.flags
-	var k := "%s|%d|%d|%d|%d|%s|%s|%s|%d" % [g.G.area, g.G.party.size(), f.cleared.size(), f.guardians.size(), f.crests.size(), f.kaito_beaten, f.story_done, f.intro_done, f.shards.size()]
+	var k: String = "%s|%d|%d|%d|%d|%s|%s|%s|%d|%s%s%d" % [g.G.area, g.G.party.size(), f.cleared.size(), f.guardians.size(), f.crests.size(), f.kaito_beaten, f.story_done, f.intro_done, f.shards.size(), f.get("kaito_free", false), f.get("naobi_free", false), g.blades.legends_made()] + str(g.masks.worn())
 	if k != key:
 		key = k
 		now = _quest(f)
@@ -34,7 +36,13 @@ func quest() -> Dictionary:
 
 func _quest(f: Dictionary) -> Dictionary:
 	if not f.intro_done: return {"text": "The shrine is on fire!"}
-	if f.story_done: return {"text": "Befriend the calmed spirits"}
+	if f.story_done:
+		if not f.get("kaito_free", false): return {"text": "Kaito is waiting at Tetsu's forge", "area": "tsurugi", "cells": [Vector2i(16, 13)], "face": true}
+		if not f.get("naobi_free", false):
+			var n: int = g.blades.legends_made()
+			if n < 3: return {"text": "Forge three legendary blades (%d of 3)" % n, "area": "tsurugi", "cells": [Vector2i(17, 14)], "face": true}
+			return {"text": "Someone is alone at the ring shrine", "area": "komori", "cells": [Vector2i(12, 3)], "face": true}
+		return {"text": "Befriend the calmed spirits"}
 	if not f.kaito_beaten:
 		var stop := _first_block("komori", Vector2i(11, 30), Vector2i(11, 5))
 		if stop.is_empty(): return {"text": "Face Kaito on the Shrine Isle", "area": "komori", "cells": [Vector2i(11, 5), Vector2i(12, 5)]}
@@ -63,6 +71,7 @@ func _open(area: String, m: Array, c: Vector2i) -> int:
 	if c.y < 0 or c.x < 0 or c.y >= m.size() or c.x >= m[0].size(): return 0
 	var t: int = m[c.y][c.x]
 	if not g.D.solid.has(t) and not g.D.solid.has(float(t)): return 1
+	if g.world.area == area and g.masks.opens(t): return 3   # your mask makes a way, but a road is better
 	if g.D.tiles[t] in ["bramble", "boulder", "deepwater", "mist"]:
 		return 1 if g.G.flags.cleared.has("%s:%d,%d" % [area, c.x, c.y]) else 2
 	return 0
@@ -112,12 +121,12 @@ func path(area: String, a: Vector2i, goals: Array, face := false, through := fal
 					next.append(n)
 					continue
 				var o := _open(area, m, n)
-				if o == 0 or (o == 2 and not through): continue
+				if o == 0 or (o >= 2 and not through): continue
 				if here and not want.has(n):
 					var who = g.npc_at(n.x, n.y)
 					if who != null and not who.get("roam", false): continue
 				from[n] = c
-				if o == 2: far.append(n)
+				if o >= 2: far.append(n)
 				else: next.append(n)
 		near = next
 	return []
@@ -131,8 +140,30 @@ func exits(area: String) -> Array:
 		for k in set_:
 			if set_[k] is Dictionary:
 				var p: PackedStringArray = k.split(",")
+				if hush(set_[k].to): continue
 				out.append([Vector2i(int(p[0]), int(p[1])), set_[k].to])
+	var air: Dictionary = A.get("glide", {})
+	if not air.is_empty() and g.masks.has("kite"):
+		var m := _map(area)
+		var gap: int = g.TID.gap
+		for k in air:
+			if hush(air[k].to): continue
+			var d: Vector2i = g.DIRS[k]
+			for y in m.size():
+				for x in m[y].size():
+					if int(m[y][x]) == gap or g.D.solid.has(m[y][x]): continue
+					var c := Vector2i(x, y) + d
+					var n := 0
+					while c.x >= 0 and c.y >= 0 and c.y < m.size() and c.x < m[0].size() and int(m[c.y][c.x]) == gap:
+						c += d
+						n += 1
+					if n > 0 and n <= g.masks.REACH and (c.x < 0 or c.y < 0 or c.y >= m.size() or c.x >= m[0].size()): out.append([Vector2i(x, y), air[k].to])
 	return out
+
+
+# A secret land stays off the map and the signs until you have found it.
+func hush(a: String) -> bool:
+	return a in SECRETS and not g.been(a)
 
 
 # The next area to step into on the way from one to another.
@@ -191,7 +222,8 @@ func seen(id: String) -> bool:
 # Where a spirit lives, in words.
 func homes(id: String) -> String:
 	var out := []
-	for a in LANDS + HOLLOWS:
+	for a in LANDS + HOLLOWS + SECRETS:
+		if a in SECRETS and not g.been(a): continue
 		var A: Dictionary = g.D.areas[a]
 		var hit := false
 		for n in A.npcs:
@@ -208,7 +240,7 @@ func homes(id: String) -> String:
 func land_name(a: String) -> String:
 	for T in g.D.towns:
 		if T.id == a: return g.nice(T.name)
-	return {"komori": "Komori", "komori_ash": "Ash Hollow", "komori_quarry": "Mossy Quarry", "komori_pond": "Kappa Pond"}.get(a, inside(a))
+	return {"komori": "Komori", "komori_ash": "Ash Hollow", "komori_quarry": "Mossy Quarry", "komori_pond": "Kappa Pond", "kawase_isle": "Lily Isles", "fuuga_shelf": "Cloud Shelf", "hotaru_glade": "Moonlit Glade"}.get(a, inside(a))
 
 
 func inside(a: String) -> String:   # "the Hotaru dojo"

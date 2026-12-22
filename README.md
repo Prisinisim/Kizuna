@@ -16,6 +16,9 @@ The night the village shrine burns, a purple Blight starts turning spirits wild.
 - **Guardians.** Blighted guardian spirits block each area. Free them and they join you.
 - **Five towns, five dojos.** Komori, Tsurugi, Hotaru, Kawase, Fuuga and Tenku. Beat each dojo master for a crest and a ring shard, then face the Blight at the Komori shrine.
 - **Spirits you can see.** Wild spirits wander the tall grass. Walk into one to battle it. Until the Blight is gone they only calm down and run off; after the story they can be befriended.
+- **Paired blades.** Any two spirits that trust you can forge a sword that only that pair makes. Boss spirits make legendary pairs with strikes of their own.
+- **Living tales.** How you fight beside a spirit shapes the form it grows into.
+- **Spirit masks.** Spirits that trust you deeply carve you a mask of their face. Swim, glide, or see hidden trails. Press F, or tap the mask button.
 - **Shops and gear.** Buy and sell medicine, offerings and gear in town shops. Equip a blade, armor and a charm from the GEAR menu.
 - **Spirit onsen.** Every town has a hot spring that restores fallen spirits, keeps your SPIRIT BOX and lets you travel to towns you've visited.
 

@@ -95,7 +95,7 @@ def flowers(M,col,col2='#fff3c0',ys=(.17,.25,.34,.42),n=(9,8,7,6),r=.0175,pet=5)
     M.raw('flowers',join(P),col,'cloth',j=skirtw(.6),ao=False); M.raw('fl2',join(Cn),col2,'cloth',j=skirtw(.6),ao=False)
 def apron(M,col,trim,w=.105,y0=.20,y1=.515):
     f=coatf(M); nx,ny=13,11; x,y=np.meshgrid(np.linspace(-1,1,nx),np.linspace(1,0,ny)); yy=y0+(y1-y0)*y; xx=x*(w+.03*(1-y)); q=np.stack([xx.ravel(),yy.ravel(),np.full(nx*ny,.5)],1)
-    for _ in range(60): q[:,2]-=(evalf(f,q)-.010)*.8
+    for _ in range(60): q[:,2]=np.maximum(q[:,2]-(evalf(f,q)-.010)*.8,.05)
     q[:,2]=np.maximum(q[:,2],np.repeat(q[:,2].reshape(ny,nx).max(1)-.030,nx)); z=q[:,2].reshape(ny,nx); z[:]=(z+np.roll(z,1,1)*0+np.maximum.accumulate(z,0)*2)/3; q[:,2]=z.ravel()
     i=np.arange(nx*ny).reshape(ny,nx); a,b,c,e=[v.ravel() for v in(i[:-1,:-1],i[:-1,1:],i[1:,:-1],i[1:,1:])]; F=np.concatenate([np.stack([a,c,b],1),np.stack([b,c,e],1)]); N=normals(q,F); 
     if N[:,2].mean()<0: N=-N; F=F[:,::-1]
@@ -181,6 +181,14 @@ def _(M):
     of=dome(M,h,'#3a3236',front=.42,res=70,tris=2400); locks(M,h,bangs(of,SPIKE)+sides(-.72,.19)+nape(.85),'#3a3236',of=of); topknot(M,h,'#3a3236','#d8c8a4','hair',k=(0,.92,-.62),s=.92)
     g=lambda P:h['W'](lambda q:q[:,0])(P); I=[]   # stubble tuft
     locks(M,h,[([onto(h['f'],x,-.84,.0),onto(h['f'],x*.8,-.92,.06),A(x*.5,-1.12,.92)],.09,.06,norm(A(x,0,1)),(.6,1,.7,.03)) for x in(-.08,.03,.11)],'#3a3236',name='goatee'); return h
+@person('smith')
+def _(M):
+    body(M,coat='#3a4a63',coat2='#26324a',trim='#d8c8a4',pant='#3a3038',obi='#7a3a22',rope=False,sword=False,guard=False,crest=None,rolled=True,strap='#4a2c20',skin='#d4946a',tabi=None,wide=1.12,belly=1.06)
+    h=hd_(M,iris='fisher',hair='#5a2a1c',browc='#5a2a1c',brow=.07,browy=-.01,mouth=.06,mw=.15,age=.45,cheek=1.10,chin=1.08,nose=1.05,wide=1.02,eye=(.365,-.185,.180,.180,.170),**SKT)
+    of=dome(M,h,'#5a2a1c',front=.50,res=70,tris=2400); locks(M,h,sides(-.40,.16,True)+nape(.5),'#5a2a1c'); topknot(M,h,'#5a2a1c','#d8362e','hair',k=(0,.96,-.50),s=.95); headband(M,h,'#fbf3e2',of=of,y=.50); beard(M,h,'#6a3220',ln=.62,wide=1.05); bigbrows(M,h,'#5a2a1c',ty=-.10)
+    apron(M,'#7a4a2c','#c98d4a',w=.115)
+    k=held(M,-1); d=norm(A(-.05,.62,.55)); e=k+d*.30; M.raw('haft',swp([k-d*.10,k,k+d*.16,e],.0125,.0125,8,up=(1,0,0),seg=8),'#b98a4a','wood',gloss=.3,j='foreR'); x=A(1,0,0); u=norm(np.cross(x,d)); B=lambda P:np.stack([(P-e)@x,(P-e)@d,(P-e)@u],1)
+    M.add('hammer',lambda P:box((0,0,0),(.045,.040,.082),.012)(B(P)),'#59626e','metal',e-.12,e+.12,40,420,gloss=.55,j='foreR',aor=.03); return h
 @person('hiker')
 def _(M):
     body(M,coat='#c98a3a',coat2='#96601e',trim='#f4e6c4',pant='#4a5a44',obi='#4a5a44',rope=False,guard=False,sword=False,crest=None,strap='#6a4a2c',rolled=True,belly=.3)

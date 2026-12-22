@@ -44,6 +44,8 @@ func _ready() -> void:
 		c.current = true
 		Look.g("see", Vector4(-99, 0, -99, 0))
 		Look.g("to_cam", dir)
+		Look.g("fog_col", Vector4(0, 0, 0, 0))
+		for r in ["rip_a", "rip_b"]: m.w3d.ground_mat.set_shader_parameter(r, Vector4.ZERO)
 		m.stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		for k in 3: await get_tree().process_frame
 		await RenderingServer.frame_post_draw
