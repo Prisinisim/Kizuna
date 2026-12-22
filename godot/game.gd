@@ -1,50 +1,23 @@
 # Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
-# The game itself, drawn on a 160x144 screen. Logic runs as coroutines
-# that wait on the 60 per second "tick" signal.
-extends Node2D
+# The rules and the story. Everything runs as coroutines that wait on the
+# 60 per second "tick" signal; world3d.gd, battle3d.gd and ui.gd show it.
+extends Node
 
 signal tick
 
 const Data = preload("res://data.gd")
-const TEX_TILES = preload("res://assets/tiles.png")
-const TEX_SPRITES = preload("res://assets/sprites.png")
-const TEX_SPIRITS = preload("res://assets/spirits.png")
-const TEX_FONT = preload("res://assets/font.png")
-const TEX_TITLE = preload("res://assets/title.png")
-const TEX_BATTLE = preload("res://assets/battle.png")
-const TEX_SAMURAI = preload("res://assets/samurai.png")
-
-const W := 160
-const H := 144
-const T := 16
 const SAVE_PATH := "user://kizuna_save2.json"
 const SETTINGS_PATH := "user://kizuna_settings.json"
 const DIRS := {"up": Vector2i(0, -1), "down": Vector2i(0, 1), "left": Vector2i(-1, 0), "right": Vector2i(1, 0)}
 const OPPOSITE := {"up": "down", "down": "up", "left": "right", "right": "left"}
 
-const INK := Color8(38, 26, 36)
-const PAPER := Color8(255, 248, 230)
-const CREAM := Color8(244, 228, 192)
-const RED := Color8(222, 74, 60)
-const RED_DARK := Color8(150, 40, 48)
-const GOLD := Color8(238, 176, 56)
-const GOLD_LIGHT := Color8(255, 230, 120)
-const GREEN := Color8(98, 190, 88)
-const GREEN_LIGHT := Color8(170, 226, 120)
-const SLATE := Color8(70, 70, 94)
-const SLATE_LIGHT := Color8(166, 166, 184)
-const BLUE := Color8(72, 150, 226)
-const PURPLE := Color8(134, 92, 172)
-const BLIGHT_TINT := Color(0.86, 0.66, 1.0)
 const RING_COLORS := {
-	"fire": Color8(222, 74, 60), "water": Color8(60, 120, 192), "wind": Color8(40, 140, 120),
-	"earth": Color8(156, 100, 60), "sky": Color8(134, 92, 172),
+	"fire": Color8(238, 92, 56), "water": Color8(72, 146, 232), "wind": Color8(64, 190, 156),
+	"earth": Color8(196, 140, 84), "sky": Color8(160, 120, 232),
 }
 
 var D: Dictionary = Data.DATA
 var TID := {}          # tile name -> logical id
-var GFX := {}          # tile gfx name -> sheet index
-var cell_gfx := []     # precomputed sheet index for every map cell (-1 = dynamic)
 
 # input
 var held := {}
@@ -53,19 +26,25 @@ var pressed := {}
 
 var frame := 0
 var mode := "boot"
-var tb = null          # text box {lines, chars, arrow}
+var tb = null          # text box {name, text, chars, arrow, ask}
+var card = null        # the last full menu card, kept on screen while you read a message about it
 var menus := []
 var toast = null
 var popup = null
 var flash := 0
 var fade := 0.0
 var wipe := 0.0
-var glow = null
+var glow = null        # a burst of light over a cell {cx, cy, start, col}
 var summary = null
 var fast_text := false
 var snd = null
 var w3d = null
-var w3d_scale := 2.0
+var ui = null
+var goal := []         # where a click or tap told you to walk: directions still to take
+var goal_act := ""     # the way to face when you get there, to talk or look
+var running := false
+var pal_happy := -999  # when you last called your spirit
+var party_wave := 0
 
 var G := {}            # saved state
 var world := {}
@@ -77,7 +56,8 @@ var night := false     # the intro happens at night
 var ending = null      # a full-screen card: "chapter1" or "credits"
 var music_level := 7
 var sound_level := 7
-var show_mon := false  # the MON box in the corner, in menus and shops
+var picture := -1      # picture quality you picked, or -1 to let the game choose
+var show_mon := false  # your money in the corner, in shops
 var roam_hit = null    # a wild spirit that walked into you
 var busy := false      # a scene is playing; wild spirits hold still
 
@@ -85,8 +65,6 @@ var busy := false      # a scene is playing; wild spirits hold still
 func _ready() -> void:
 	for i in D.tiles.size():
 		TID[D.tiles[i]] = i
-	for i in D.tile_gfx.size():
-		GFX[D.tile_gfx[i]] = i
 	_load_settings()
 	snd = preload("res://sound.gd").new()
 	add_child(snd)
@@ -119,12 +97,7 @@ func _physics_process(_delta: float) -> void:
 	if mode == "world" and not busy and not night and tb == null and menus.is_empty() and ending == null \
 			and summary == null and fade <= 0.0 and not world.is_empty():
 		roam_update()
-	if pressed.has("select") and (mode == "world" or mode == "title"):
-		fast_text = not fast_text
-		toast = {"text": "TEXT FAST" if fast_text else "TEXT NORMAL", "until": frame + 90}
-		_save_settings()
 	tick.emit()
-	queue_redraw()
 
 
 func is_pressed(b: String) -> bool:
@@ -151,49 +124,60 @@ func wait_press(bs: Array = ["a", "b"]) -> void:
 
 
 # ------------------------------------------------------------------ text helpers
-func wrap_text(s: String, n: int) -> Array:
-	var lines := []
-	var line := ""
-	for w in s.split(" ", false):
-		if line == "":
-			line = w
-		elif (line + " " + w).length() <= n:
-			line += " " + w
+# The story is written with NAMES IN CAPITALS. On screen they read as Names.
+const KEEP_CAPS := ["HP", "EXP", "MAX", "OK", "II", "TV"]
+const SMALL := {"OF": "of", "AND": "and", "MON": "mon", "BOND": "bond", "ON": "on", "TO": "to", "IN": "in", "TO:": "to"}
+static var caps: RegEx
+
+
+static func nice(t) -> String:
+	var st := str(t)
+	if caps == null:
+		caps = RegEx.new()
+		caps.compile("[A-Z][A-Z]+")
+	var out := ""
+	var at := 0
+	for m in caps.search_all(st):
+		var w := m.get_string()
+		var i := m.get_start()
+		out += st.substr(at, i - at)
+		at = m.get_end()
+		if w in KEEP_CAPS or (i > 0 and st[i - 1] == "'"):
+			out += w
+			continue
+		var before := st.substr(0, i).strip_edges()
+		var first := before == "" or before[-1] in [".", "!", "?", ":", "-"]
+		if w == "YOU":
+			out += "You" if first else "you"
+		elif SMALL.has(w) and not first:
+			out += SMALL[w]
 		else:
-			lines.append(line)
-			line = w
-	if line != "":
-		lines.append(line)
-	return lines
+			out += w[0] + w.substr(1).to_lower()
+	return out + st.substr(at)
 
 
-func pad(s, n: int) -> String:
-	var t := str(s)
-	while t.length() < n:
-		t += " "
-	return t.substr(0, n)
-
-
-func pad_l(s, n: int) -> String:
-	var t := str(s)
-	while t.length() < n:
-		t = " " + t
-	return t.substr(t.length() - n, n)
+func one_line(t: String) -> String:
+	return nice(t)
 
 
 # ------------------------------------------------------------------ text box and menus
 func say(paras, keep := false) -> void:
 	if paras is String:
 		paras = [paras]
+	goal = []
+	goal_act = ""
 	for p in paras:
-		var lines := wrap_text(p, 24)
-		var i := 0
-		while i < lines.size():
-			var page: Array = lines.slice(i, i + 2)
-			var total := 0
-			for l in page:
-				total += l.length()
-			tb = {"lines": page, "chars": 0, "arrow": false}
+		var who := ""
+		var body: String = p
+		var c := body.find(": ")
+		if c > 1 and c < 20 and body.substr(0, c) == body.substr(0, c).to_upper() and not body.substr(0, c) in ["CRESTS", "SPIRIT BOX"]:
+			who = nice(body.substr(0, c))
+			body = body.substr(c + 2)
+		if who != "Magatsu":
+			body = nice(body)
+		for page in ui.pages(body, who):
+			var total: int = page.length()
+			tb = {"name": who, "text": page, "chars": 0, "arrow": false, "ask": false}
 			while tb != null and tb.chars < total:
 				await tick
 				if tb == null:
@@ -201,43 +185,49 @@ func say(paras, keep := false) -> void:
 				if any_pressed(["a", "b"]):
 					tb.chars = total
 				else:
-					tb.chars += 3 if fast_text else 1
+					tb.chars += 4 if fast_text else 2
 			if tb == null:
-				tb = {"lines": page, "chars": total, "arrow": true}
+				tb = {"name": who, "text": page, "chars": total, "arrow": true, "ask": false}
+			tb.chars = total
 			tb.arrow = true
 			await wait_press(["a", "b"])
 			sfx("blip")
-			i += 2
 	if not keep:
 		tb = null
 	elif tb != null:
 		tb.arrow = false
+		tb.ask = true
 
 
+# A question or note that stays up while you choose.
 func set_text(lines) -> void:
-	tb = null if lines == null else {"lines": lines, "chars": 999, "arrow": false}
+	tb = null if lines == null else {"name": "", "text": nice(" ".join(lines)), "chars": 9999, "arrow": false, "ask": true}
 
 
+# Shows a menu and waits for a pick. kind says how ui.gd lays it out:
+# "buttons" (a few big buttons), "list" (a card with a title and rows), "pause" or "title".
+# rows can hold pictures, bars and notes; without them the plain labels are used.
 func choose(items: Array, o := {}) -> int:
 	var cols: int = o.get("cols", 1)
-	var row_h: int = o.get("row_h", 14)
-	var rows := int(ceil(items.size() / float(cols)))
-	var longest := 0
-	for it in items:
-		longest = max(longest, str(it).length())
+	var rows: Array = o.get("rows", [])
+	if rows.is_empty():
+		for it in items:
+			rows.append({"t": nice(it)})
 	var m := {
-		"items": items, "cols": cols, "row_h": row_h, "cur": o.get("start", 0),
-		"footer": o.get("footer", null), "col_w": o.get("col_w", 0),
-		"x": o.get("x", 0), "y": o.get("y", 0),
-		"w": o.get("w", 24 + longest * 6),
-		"h": o.get("h", 12 + rows * row_h + (14 if o.has("footer") else 0)),
+		"items": items, "rows": rows, "cols": cols, "cur": o.get("start", 0), "kind": o.get("kind", "buttons"),
+		"title": nice(o.get("title", "")), "note": o.get("note", ""), "cancel": o.get("cancel", true),
+		"mon": o.get("mon", false), "pick": -1, "scroll": 0.0, "born": frame, "look": -1,
 	}
 	if m.cur >= items.size():
 		m.cur = 0
+	if m.kind != "buttons":
+		card = null
 	menus.append(m)
 	var result := -1
 	while true:
 		await tick
+		if menus[-1] != m:
+			continue
 		var n := items.size()
 		var before_cur: int = m.cur
 		if is_pressed("up") and m.cur - cols >= 0:
@@ -251,22 +241,51 @@ func choose(items: Array, o := {}) -> int:
 				m.cur += 1
 		if m.cur != before_cur:
 			sfx("blip")
-		if is_pressed("a"):
+		if m.pick >= 0:
+			m.cur = m.pick
+			m.pick = -1
 			result = m.cur
 			sfx("select")
 			break
-		if o.get("cancel", true) and is_pressed("b"):
+		if is_pressed("a") and n > 0:
+			result = m.cur
+			sfx("select")
+			break
+		if m.cancel and is_pressed("b"):
 			result = -1
+			sfx("blip")
 			break
 	menus.erase(m)
+	if m.kind == "list" and result >= 0:
+		card = m
 	return result
 
 
-func yes_no(question: String) -> bool:
+func yes_no(question: String, yes := "Yes", no := "No") -> bool:
 	await say(question, true)
-	var c := await choose(["YES", "NO"], {"x": 110, "y": 58})
+	var c := await choose([yes, no], {"rows": [{"t": yes, "i": "check"}, {"t": no, "i": "x"}], "cols": 2})
 	tb = null
 	return c == 0
+
+
+# ------------------------------------------------------------------ rows for the menus
+func spirit_row(sp: Dictionary) -> Dictionary:
+	return {"who": sp.id, "t": nice(name_of(sp)), "lv": int(sp.lv), "hp": int(sp.hp), "max": max_hp(sp),
+		"ring": SP(sp.id).ring, "dim": sp.hp <= 0}
+
+
+func you_row() -> Dictionary:
+	return {"who": "player", "t": "You", "lv": sam_lv(), "hp": int(G.sam.hp), "max": sam_max()}
+
+
+func item_row(id: String, right := "") -> Dictionary:
+	return {"item": id, "t": nice(D.items[id].name), "sub": nice(D.items[id].about), "right": right}
+
+
+func gear_row(id: String, right := "") -> Dictionary:
+	var gr: Dictionary = D.gear[id]
+	return {"item": id, "t": nice(gr.name), "sub": nice(gr.about), "right": right, "rare": gr.rarity,
+		"on": G.equip.get(gr.slot, "") == id}
 
 
 # ------------------------------------------------------------------ spirits
@@ -448,12 +467,13 @@ func _load_settings() -> void:
 			fast_text = bool(p.get("fast_text", false))
 			music_level = int(p.get("music", 7))
 			sound_level = int(p.get("sound", 7))
+			picture = int(p.get("picture", -1))
 
 
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"fast_text": fast_text, "music": music_level, "sound": sound_level}))
+		f.store_string(JSON.stringify({"fast_text": fast_text, "music": music_level, "sound": sound_level, "picture": picture}))
 
 
 # ------------------------------------------------------------------ world
@@ -503,64 +523,6 @@ func setup_world() -> void:
 	player = {"x": int(G.player.x), "y": int(G.player.y), "ox": 0, "oy": 0, "facing": G.player.facing,
 		"moving": false, "parity": false, "turn_wait": 0, "last_move": -10}
 	region = region_at(player.y)
-	_build_cell_gfx()
-
-
-func _build_cell_gfx() -> void:
-	cell_gfx = []
-	for y in world.h:
-		var row := []
-		for x in world.w:
-			row.append(_gfx_for(x, y))
-		cell_gfx.append(row)
-
-
-func _is(x: int, y: int, names: Array) -> bool:
-	if y < 0 or y >= world.h or x < 0 or x >= world.w:
-		return true
-	return D.tiles[world.map[y][x]] in names
-
-
-func _gfx_for(x: int, y: int) -> int:
-	var tname: String = D.tiles[world.map[y][x]]
-	match tname:
-		"grass":
-			var hsh := (x * 73 + y * 151 + x * y * 7) % 11
-			if hsh == 0:
-				return GFX.grass2
-			if hsh == 5:
-				return GFX.grass3
-			return GFX.grass
-		"path":
-			var mk := ["path", "door"]
-			var mask := 0
-			if _is(x, y - 1, mk): mask |= 1
-			if _is(x + 1, y, mk): mask |= 2
-			if _is(x, y + 1, mk): mask |= 4
-			if _is(x - 1, y, mk): mask |= 8
-			return GFX["path_%d" % mask]
-		"water", "deepwater", "stones":
-			return -1
-		"roof", "roof_edge":
-			var rk := ["roof", "roof_edge"]
-			var v := 0
-			if x > 0 and D.tiles[world.map[y][x - 1]] in rk: v |= 1
-			if x < world.w - 1 and D.tiles[world.map[y][x + 1]] in rk: v |= 2
-			return GFX["%s_%d" % [tname, v]]
-		"chest", "chest_open":
-			return -1
-	return GFX[tname]
-
-
-func _water_gfx(x: int, y: int) -> int:
-	var mask := 0
-	var wk := ["water", "deepwater", "stones"]
-	if _is(x, y - 1, wk): mask |= 1
-	if _is(x + 1, y, wk): mask |= 2
-	if _is(x, y + 1, wk): mask |= 4
-	if _is(x - 1, y, wk): mask |= 8
-	var ph := (frame / 32) % 2
-	return GFX["water%d_%d" % [ph, mask]]
 
 
 func npc(id: String) -> Dictionary:
@@ -600,441 +562,6 @@ func region_info(y: int) -> Dictionary:
 
 func region_at(y: int) -> String:
 	return region_info(y).name
-
-
-# ------------------------------------------------------------------ drawing helpers
-func box(x: int, y: int, w: int, h: int) -> void:
-	draw_rect(Rect2(x + 1, y + 1, w - 2, h - 2), PAPER)
-	# rounded ink border
-	draw_rect(Rect2(x + 2, y, w - 4, 1), INK)
-	draw_rect(Rect2(x + 2, y + h - 1, w - 4, 1), INK)
-	draw_rect(Rect2(x, y + 2, 1, h - 4), INK)
-	draw_rect(Rect2(x + w - 1, y + 2, 1, h - 4), INK)
-	draw_rect(Rect2(x + 1, y + 1, 1, 1), INK)
-	draw_rect(Rect2(x + w - 2, y + 1, 1, 1), INK)
-	draw_rect(Rect2(x + 1, y + h - 2, 1, 1), INK)
-	draw_rect(Rect2(x + w - 2, y + h - 2, 1, 1), INK)
-	# inner accent line and a soft shade
-	draw_rect(Rect2(x + 3, y + 2, w - 6, 1), RED)
-	draw_rect(Rect2(x + 3, y + h - 3, w - 6, 1), RED)
-	draw_rect(Rect2(x + 2, y + 3, 1, h - 6), RED)
-	draw_rect(Rect2(x + w - 3, y + 3, 1, h - 6), RED)
-	draw_rect(Rect2(x + 3, y + h - 4, w - 6, 1), CREAM)
-
-
-func glyph_index(ch: String) -> int:
-	if ch == "~":
-		ch = "x"
-	elif ch == "^":
-		ch = "v"
-	else:
-		ch = ch.to_upper()
-	var i: int = D.font.find(ch)
-	return i if i >= 0 else D.font.find("?")
-
-
-func text(s, x: int, y: int, col: Color = INK, scale: int = 1) -> void:
-	var t := str(s)
-	for i in t.length():
-		var gi := glyph_index(t[i])
-		draw_texture_rect_region(TEX_FONT, Rect2(x + i * 6 * scale, y, 6 * scale, 8 * scale), Rect2(gi * 6, 0, 6, 8), col)
-
-
-func text_shadow(s, x: int, y: int, col: Color, shadow: Color) -> void:
-	text(s, x + 1, y + 1, shadow)
-	text(s, x, y, col)
-
-
-func tile_draw(idx: int, x: int, y: int) -> void:
-	draw_texture_rect_region(TEX_TILES, Rect2(x, y, 16, 16), Rect2(idx * 16, 0, 16, 16))
-
-
-func sprite_draw(idx: int, x: int, y: int, flip := false) -> void:
-	if flip:
-		draw_set_transform(Vector2(x + 16, y), 0, Vector2(-1, 1))
-		draw_texture_rect_region(TEX_SPRITES, Rect2(0, 0, 16, 16), Rect2(idx * 16, 0, 16, 16))
-		draw_set_transform(Vector2.ZERO)
-	else:
-		draw_texture_rect_region(TEX_SPRITES, Rect2(x, y, 16, 16), Rect2(idx * 16, 0, 16, 16))
-
-
-func sprite_index(who: String, fr: String) -> int:
-	return D.people.find(who) * D.frames.size() + D.frames.find(fr)
-
-
-func spirit_draw(id: String, x: int, y: int, flip := false, sink := 0, col := Color.WHITE) -> void:
-	var i: int = D.spirit_order.find(id)
-	var hgt := 40 - sink
-	if hgt <= 0:
-		return
-	if flip:
-		draw_set_transform(Vector2(x + 40, y + sink), 0, Vector2(-1, 1))
-		draw_texture_rect_region(TEX_SPIRITS, Rect2(0, 0, 40, hgt), Rect2(i * 40, 0, 40, hgt), col)
-		draw_set_transform(Vector2.ZERO)
-	else:
-		draw_texture_rect_region(TEX_SPIRITS, Rect2(x, y + sink, 40, hgt), Rect2(i * 40, 0, 40, hgt), col)
-
-
-func ring_tag(ring: String, x: int, y: int) -> void:
-	var label := ring.to_upper()
-	var w := label.length() * 6 + 5
-	draw_rect(Rect2(x, y, w, 10), RING_COLORS.get(ring, SLATE))
-	text(label, x + 3, y + 1, PAPER)
-
-
-# ------------------------------------------------------------------ rendering
-func _draw() -> void:
-	if not (mode == "world" and use_3d()):
-		draw_rect(Rect2(0, 0, W, H), INK if mode == "world" else PAPER)
-	match mode:
-		"world":
-			draw_world()
-		"battle":
-			draw_battle()
-		"title":
-			draw_title()
-		"boot":
-			draw_rect(Rect2(0, 0, W, H), INK)
-	if ending != null:
-		draw_ending()
-	if summary != null:
-		draw_summary()
-	draw_glow()
-	draw_menus()
-	draw_text_box()
-	if show_mon and G.has("mon"):
-		var ms: String = str(G.mon) + " MON"
-		var mw: int = ms.length() * 6 + 14
-		box(0, 0, mw, 18)
-		text(ms, 7, 5)
-	if toast != null and frame < toast.until:
-		var tw: int = toast.text.length() * 6 + 14
-		box(W - tw, 0, tw, 18)
-		text(toast.text, W - tw + 7, 5)
-	if wipe > 0.0:
-		var bh := int(ceil(H / 2.0 * wipe))
-		draw_rect(Rect2(0, 0, W, bh), INK)
-		draw_rect(Rect2(0, H - bh, W, bh), INK)
-	if flash > 0:
-		draw_rect(Rect2(0, 0, W, H), Color(1, 1, 1, 0.85 * clampf(flash / 4.0, 0.0, 1.0)))
-	if fade > 0.0:
-		draw_rect(Rect2(0, 0, W, H), Color(INK, clampf(fade, 0.0, 1.0)))
-
-
-func player_frame() -> Dictionary:
-	var off: int = abs(player.ox + player.oy)
-	var step: bool = player.moving and off >= 4 and off <= 12
-	match player.facing:
-		"down":
-			return {"f": "down1" if step else "down0", "flip": step and player.parity}
-		"up":
-			return {"f": "up1" if step else "up0", "flip": step and player.parity}
-		"left":
-			return {"f": "left1" if step else "left0", "flip": false}
-	return {"f": "left1" if step else "left0", "flip": true}
-
-
-func npc_frame(n: Dictionary) -> Dictionary:
-	var off: int = abs(n.ox + n.oy)
-	var step: bool = off >= 4 and off <= 12
-	match n.facing:
-		"up":
-			return {"f": "up1" if step else "up0", "flip": false}
-		"left":
-			return {"f": "left1" if step else "left0", "flip": false}
-		"right":
-			return {"f": "left1" if step else "left0", "flip": true}
-	return {"f": "down1" if step else "down0", "flip": false}
-
-
-func draw_night() -> void:
-	if not night:
-		return
-	draw_rect(Rect2(0, 0, W, H), Color(0.03, 0.03, 0.2, 0.7))
-	if not use_3d():
-		return
-	# the village shrine on fire
-	var c: Vector2 = w3d.cell_screen(11, 53, w3d_scale)
-	draw_circle(c + Vector2(0, -4), 26.0 + sin(frame * 0.2) * 2.0, Color(1.0, 0.5, 0.2, 0.18))
-	draw_circle(c + Vector2(0, -4), 14.0 + sin(frame * 0.33) * 1.5, Color(1.0, 0.6, 0.25, 0.28))
-	for k in 9:
-		var t := fmod(frame * 0.7 + k * 17.0, 40.0)
-		var fx := c.x + sin(k * 2.1 + frame * 0.05) * 7.0
-		var fy := c.y - t
-		var col := Color(1.0, 0.85, 0.35) if k % 3 == 0 else Color(1.0, 0.45, 0.15)
-		col.a = 1.0 - t / 40.0
-		draw_rect(Rect2(int(fx), int(fy), 2, 2), col)
-
-
-func use_3d() -> bool:
-	return w3d != null and not world.is_empty() and not world.indoor
-
-
-# Where a map cell shows on screen (its top-left corner).
-func cell_pos(x: int, y: int) -> Vector2i:
-	if use_3d():
-		var sp: Vector2 = w3d.cell_screen(x, y, w3d_scale)
-		return Vector2i(int(sp.x) - 8, int(sp.y) - 8)
-	return Vector2i(64 + (x - player.x) * 16, 60 + (y - player.y) * 16)
-
-
-func draw_world() -> void:
-	if use_3d():
-		draw_night()
-		draw_popup()
-		return
-	var px: int = player.x * T + player.ox
-	var py: int = player.y * T + player.oy
-	var cx := px - 64
-	var cy := py - 64
-	var tx0 := int(floor(cx / float(T)))
-	var ty0 := int(floor(cy / float(T)))
-	for ty in range(ty0, ty0 + 10):
-		for tx in range(tx0, tx0 + 11):
-			var sx := tx * T - cx
-			var sy := ty * T - cy
-			if ty < 0 or ty >= world.h or tx < 0 or tx >= world.w:
-				if world.indoor:
-					draw_rect(Rect2(sx, sy, T, T), INK)
-				else:
-					tile_draw(GFX.tree, sx, sy)
-				continue
-			var g: int = cell_gfx[ty][tx]
-			if g < 0:
-				var t: int = world.map[ty][tx]
-				if t == TID.water or t == TID.deepwater or t == TID.stones:
-					g = _water_gfx(tx, ty)
-				elif t == TID.chest:
-					g = GFX.chest
-				else:
-					g = GFX.chest_open
-			tile_draw(g, sx, sy)
-	# people, back to front
-	var actors := []
-	for n in world.npcs:
-		if not n.hidden:
-			actors.append({"y": n.y * T + n.oy, "n": n})
-	actors.append({"y": py, "n": null})
-	actors.sort_custom(func(a, b): return a.y < b.y)
-	var tall_src := Rect2(GFX.tallgrass * 16, 8, 16, 8)
-	for a in actors:
-		if a.n == null:
-			var f := player_frame()
-			draw_rect(Rect2(66, 74, 12, 2), Color(0, 0, 0, 0.18))
-			sprite_draw(sprite_index("player", f.f), 64, 60, f.flip)
-			if not player.moving and tile_at(player.x, player.y) == TID.tallgrass:
-				draw_texture_rect_region(TEX_TILES, Rect2(64, 72, 16, 8), tall_src)
-		else:
-			var n: Dictionary = a.n
-			var sx: int = n.x * T + n.ox - cx
-			var sy: int = n.y * T + n.oy - cy - 4
-			if sx < -16 or sy < -20 or sx > W or sy > H:
-				continue
-			draw_rect(Rect2(sx + 2, sy + 14, 12, 2), Color(0, 0, 0, 0.18))
-			if n.has("spirit"):
-				var si: int = D.spirit_order.find(n.spirit)
-				draw_texture_rect_region(TEX_SPIRITS, Rect2(sx - 2, sy - 4, 20, 20), Rect2(si * 40, 0, 40, 40), BLIGHT_TINT if n.get("blighted", false) else Color.WHITE)
-			else:
-				var nf := npc_frame(n)
-				sprite_draw(sprite_index(n.sprite, nf.f), sx, sy, nf.flip)
-			if n.bubble:
-				box(sx + 1, sy - 15, 14, 14)
-				text("!", sx + 5, sy - 11, RED)
-	draw_night()
-	draw_popup()
-
-
-func draw_popup() -> void:
-	if popup != null and frame < popup.until:
-		var k: int = min(frame - popup.start, popup.until - frame)
-		var slide: int = min(0, -20 + k * 2)
-		var tw: int = popup.text.length() * 6 + 16
-		box(2, 2 + slide, tw, 18)
-		text(popup.text, 10, 7 + slide)
-
-
-func bar(x: int, y: int, frac: float, bw: int, col: Color, hi: Color) -> void:
-	draw_rect(Rect2(x - 1, y - 1, bw + 2, 5), INK)
-	draw_rect(Rect2(x, y, bw, 3), SLATE)
-	var w := int(round(bw * clampf(frac, 0.0, 1.0)))
-	if w > 0:
-		draw_rect(Rect2(x, y, w, 3), col)
-		draw_rect(Rect2(x, y, w, 1), hi)
-
-
-func life_bar(x: int, y: int, hp: float, mx: int, bw: int) -> void:
-	var frac := clampf(hp / float(max(1, mx)), 0.0, 1.0)
-	if frac < 0.2:
-		bar(x, y, frac, bw, RED, Color8(250, 146, 112))
-	elif frac < 0.5:
-		bar(x, y, frac, bw, GOLD, GOLD_LIGHT)
-	else:
-		bar(x, y, frac, bw, GREEN, GREEN_LIGHT)
-
-
-func draw_battle() -> void:
-	draw_texture(TEX_BATTLE, Vector2.ZERO)
-	draw_rect(Rect2(0, 96, W, 48), PAPER)
-	if B == null:
-		return
-	var shake := 0
-	if B.shake > 0:
-		shake = (B.shake % 4) - 2
-	var e: Dictionary = B.enemy
-	var me = null
-	if B.me >= 0:
-		me = B.party[B.me]
-	if B.show_foe and not (B.foe_blink and (frame / 4) % 2 == 1):
-		var tint: Color = BLIGHT_TINT if (B.blighted and not B.calm) else Color.WHITE
-		spirit_draw(e.id, int(B.foe_x) + shake + B.foe_lunge, 16, false, B.foe_sink, tint)
-		if B.blighted and not B.calm and B.foe_sink == 0:
-			for k in 4:
-				var t := fmod(frame * 0.6 + k * 11.0, 30.0)
-				var c := PURPLE
-				c.a = 1.0 - t / 30.0
-				draw_rect(Rect2(int(B.foe_x) + 8 + k * 7, 46 - int(t), 2, 2), c)
-	if B.show_sam and not (B.sam_blink and (frame / 4) % 2 == 1):
-		draw_texture(TEX_SAMURAI, Vector2(int(B.sam_x) + B.sam_lunge + shake, 56))
-	if B.show_me and me != null and not (B.me_blink and (frame / 4) % 2 == 1):
-		spirit_draw(me.id, int(B.me_x) + shake + B.me_lunge, 54, true, B.me_sink)
-	if B.show_aim and (frame / 10) % 3 != 2:
-		var ax: int = int(B.sam_x) + 12 if B.aim == "you" else int(B.me_x) + 16
-		box(ax - 2, 38, 13, 14)
-		text("!", ax + 2, 41, RED)
-	if B.hud_foe:
-		box(2, 2, 84, 30)
-		text(name_of(e), 8, 7, PURPLE if (B.blighted and not B.calm) else INK)
-		text("L" + str(e.lv), 8, 18, SLATE)
-		ring_dot(e, 26, 19)
-		text_shadow("HP", 34, 18, GOLD, INK)
-		life_bar(48, 20, B.foe_hp, max_hp(e), 32)
-	if B.hud_me and me != null:
-		box(76, 52, 84, 44)
-		text(name_of(me), 81, 57)
-		ring_dot(me, 148, 58)
-		text("L" + str(me.lv), 81, 67, SLATE)
-		life_bar(104, 69, B.me_hp, max_hp(me), 50)
-		text("YOU", 81, 76, SLATE)
-		life_bar(104, 78, B.sam_hp, sam_max(), 50)
-		var full: bool = B.bond >= 100
-		text("BOND", 81, 85, RED if full and (frame / 8) % 2 == 0 else SLATE)
-		bar(108, 87, B.bond_show / 100.0, 46, GOLD if not full else RED, GOLD_LIGHT)
-
-
-func ring_dot(s: Dictionary, x: int, y: int) -> void:
-	var ring: String = SP(s.id).ring
-	draw_rect(Rect2(x, y, 5, 5), INK)
-	draw_rect(Rect2(x + 1, y + 1, 3, 3), RING_COLORS.get(ring, SLATE))
-
-
-func draw_title() -> void:
-	draw_texture(TEX_TITLE, Vector2.ZERO)
-	text_shadow("SPIRIT SAMURAI", 38, 44, PAPER, INK)
-	if TITLE.items.size() > 0:
-		for i in TITLE.items.size():
-			var y: int = 132 - TITLE.items.size() * 11 + i * 11
-			var sel: bool = i == TITLE.cur
-			text_shadow(TITLE.items[i], 60, y, GOLD_LIGHT if sel else PAPER, INK)
-			if sel and (frame / 16) % 2 == 0:
-				text(">", 51, y, GOLD_LIGHT)
-	elif (frame / 30) % 2 == 0:
-		text_shadow("PRESS START", 47, 112, GOLD_LIGHT, INK)
-	if TITLE.items.size() == 0:
-		text("(C) 2026 PRISINISIM", 23, 134, SLATE_LIGHT)
-
-
-func draw_ending() -> void:
-	draw_rect(Rect2(0, 0, W, H), Color(INK, 0.92))
-	if ending == "credits":
-		text_shadow("THE END", 59, 14, GOLD_LIGHT, INK)
-		var i := 0
-		for r in D.rings:
-			var c: Color = RING_COLORS.get(r, SLATE)
-			var x := 42 + i * 16
-			draw_arc(Vector2(x + 4, 38), 5.0, 0, TAU, 16, c, 2.0)
-			i += 1
-		text("THE FIVE RINGS SHINE AGAIN", 2, 52, PAPER)
-		text("KIZUNA - SPIRIT SAMURAI", 11, 74, GOLD_LIGHT)
-		text("A GAME BY PRISINISIM", 20, 86, PAPER)
-		text("STORY, ART, MUSIC, CODE", 11, 98, SLATE_LIGHT)
-		text("PRISINISIM", 50, 108, SLATE_LIGHT)
-		text("THANK YOU FOR PLAYING", 17, 128, GOLD_LIGHT)
-		return
-	text_shadow("WATER RING SHARD", 32, 26, Color8(184, 232, 248), INK)
-	draw_rect(Rect2(74, 42, 12, 12), Color8(60, 120, 192))
-	draw_rect(Rect2(76, 44, 8, 8), Color8(184, 232, 248))
-	text("1 OF 5 FOUND", 44, 62, PAPER)
-	text_shadow("CHAPTER 1 COMPLETE", 26, 88, GOLD_LIGHT, INK)
-	text("THE EAST ROAD IS OPEN", 17, 108, SLATE_LIGHT)
-
-
-func draw_summary() -> void:
-	var s: Dictionary = summary
-	box(0, 0, W, H)
-	draw_rect(Rect2(6, 6, 48, 48), CREAM)
-	spirit_draw(s.id, 10, 10)
-	text(name_of(s), 60, 8)
-	text("L" + str(s.lv), 60, 18, SLATE)
-	ring_tag(SP(s.id).ring, 84, 17)
-	text("HP  " + str(s.hp) + "/" + str(max_hp(s)), 60, 30)
-	text("ATK " + str(stat_of(s, "atk")) + "  DEF " + str(stat_of(s, "def")), 60, 40)
-	text("SPD " + str(stat_of(s, "spd")), 60, 50)
-	var bl := bond_level(s)
-	text("BOND " + str(bl), 112, 50)
-	text("NEXT LEVEL: " + str(max(0, exp_for(s.lv + 1) - s.exp)) + " EXP", 8, 62)
-	for i in s.moves.size():
-		var mv: Dictionary = D.moves[s.moves[i]]
-		text("- " + mv.name, 8, 74 + i * 10)
-		draw_rect(Rect2(140, 75 + i * 10, 6, 6), RING_COLORS.get(mv.ring, SLATE))
-	text("FIELD: " + D.field[SP(s.id).ring].about, 8, 116)
-	text("LIKES: " + D.items[SP(s.id).likes].name, 8, 126, SLATE)
-	text("B: BACK", 116, 134, SLATE)
-
-
-func draw_glow() -> void:
-	if glow == null:
-		return
-	var t: int = frame - glow.start
-	var c := Vector2(glow.x + 8, glow.y + 8)
-	var base: Color = glow.get("col", GOLD_LIGHT)
-	for r in 6:
-		var size: float = fmod(t * 2.5 + r * 12.0, 72.0)
-		var col := base if r % 2 == 0 else Color8(255, 248, 230)
-		col.a = 1.0 - size / 72.0
-		draw_arc(c, size, 0, TAU, 32, col, 2.0)
-	for k in 8:
-		var a := k * TAU / 8 + t * 0.03
-		var ln := 10.0 + 6 * sin(t * 0.2 + k)
-		draw_line(c + Vector2(cos(a), sin(a)) * 6, c + Vector2(cos(a), sin(a)) * (6 + ln), base, 1.0)
-
-
-func draw_menus() -> void:
-	for m in menus:
-		box(m.x, m.y, m.w, m.h)
-		for i in m.items.size():
-			var c: int = i % m.cols
-			var r: int = i / m.cols
-			var ix: int = m.x + 13 + c * m.col_w
-			var iy: int = m.y + 7 + r * m.row_h
-			text(m.items[i], ix, iy)
-			if i == m.cur:
-				text(">", ix - 7, iy, RED)
-		if m.footer != null:
-			text(m.footer.call(m.cur), m.x + 13, m.y + m.h - 14, SLATE)
-
-
-func draw_text_box() -> void:
-	if tb == null:
-		return
-	box(0, 96, W, 48)
-	var left: int = tb.chars
-	for i in tb.lines.size():
-		var l: String = tb.lines[i]
-		var part := l.substr(0, max(0, left))
-		left -= l.length()
-		text(part, 9, 107 + i * 15)
-	if tb.arrow and (frame / 16) % 2 == 0:
-		text("^", 145, 131, RED)
 
 
 # ------------------------------------------------------------------ world logic
@@ -1084,7 +611,12 @@ func world_loop() -> void:
 		if is_pressed("start"):
 			await pause_menu()
 			continue
+		if is_pressed("bag"):
+			await bag_view(false)
+			card = null
+			continue
 		if is_pressed("a"):
+			goal = []
 			await interact()
 			continue
 		var dir := ""
@@ -1092,12 +624,26 @@ func world_loop() -> void:
 			if held.get(d, false):
 				dir = d
 				break
+		var led := false
+		if dir != "":
+			goal = []
+			goal_act = ""
+		elif not goal.is_empty():
+			dir = goal[0]
+			led = true
+			player.turn_wait = 0
+		elif goal_act != "":
+			player.facing = goal_act
+			goal_act = ""
+			await wait(4)
+			await interact()
+			continue
 		if dir == "":
 			player.turn_wait = 0
 			continue
 		if player.facing != dir:
 			player.facing = dir
-			player.turn_wait = 0 if frame - player.last_move <= 2 else 6
+			player.turn_wait = 0 if frame - player.last_move <= 2 or led else 6
 			if player.turn_wait > 0:
 				continue
 		if player.turn_wait > 0:
@@ -1106,7 +652,10 @@ func world_loop() -> void:
 		var dv: Vector2i = DIRS[dir]
 		var tx: int = player.x + dv.x
 		var ty: int = player.y + dv.y
+		if led:
+			goal.pop_front()
 		if not walkable(tx, ty):
+			goal = []
 			var door = door_at(tx, ty)
 			if door != null:
 				sfx("select")
@@ -1120,8 +669,128 @@ func world_loop() -> void:
 				player.bumped = frame
 				sfx("bump")
 			continue
-		await walk(dv.x, dv.y, 2 if held.get("b", false) else 1)
+		await walk(dv.x, dv.y, 2 if held.get("b", false) or running else 1)
 		await after_step()
+
+
+# Calls your spirit over: it answers with a happy hop.
+func call_pal() -> void:
+	if frame - pal_happy > 70:
+		pal_happy = frame
+		sfx("blip")
+
+
+# A click or tap on the ground: find the way there, around whatever is in between.
+# If something you can talk to or look at is there, stop next to it and do that.
+func walk_to(cx: int, cy: int) -> bool:
+	if mode != "world" or busy or tb != null or not menus.is_empty():
+		return false
+	var here := Vector2i(player.x + signi(player.ox), player.y + signi(player.oy))
+	var to := Vector2i(cx, cy)
+	var act := false
+	var n = npc_at(cx, cy)
+	if n != null and n.get("roam", false):
+		act = true
+	elif not walkable(cx, cy):
+		act = true
+	if to == here:
+		return false
+	var from := {here: here}
+	var q := [here]
+	var end := here
+	var found := false
+	var best := here
+	var near := 1e9
+	while not q.is_empty() and not found:
+		var c: Vector2i = q.pop_front()
+		var dd := Vector2(c - to).length()
+		if dd < near:
+			near = dd
+			best = c
+		for d in DIRS.values():
+			var nb: Vector2i = c + d
+			if act and nb == to:
+				end = c
+				found = true
+				break
+			if from.has(nb) or absi(nb.x - here.x) > 26 or absi(nb.y - here.y) > 26 or not walkable(nb.x, nb.y):
+				continue
+			from[nb] = c
+			q.append(nb)
+			if nb == to:
+				end = nb
+				found = true
+				break
+	# a shop counter is talked across
+	if act and D.tiles[tile_at(cx, cy)] != "counter" and n != null and not found and tile_at(cx, cy + 1) == TID.get("counter", -1):
+		return walk_to(cx, cy + 1)
+	if not found:
+		if near > 3.0:
+			return false
+		end = best
+		act = false
+	var steps := []
+	var c := end
+	while c != here:
+		var p: Vector2i = from[c]
+		steps.push_front(DIRS.find_key(c - p))
+		c = p
+	goal = steps
+	goal_act = ""
+	if act:
+		var last: String = DIRS.find_key(to - end)
+		if door_at(cx, cy) != null or (n != null and n.get("roam", false)):
+			goal.append(last)
+		elif n != null or interesting(cx, cy):
+			goal_act = last
+	return not goal.is_empty() or goal_act != ""
+
+
+func interesting(x: int, y: int) -> bool:
+	var key := "%d,%d" % [x, y]
+	if npc_at(x, y) != null or world.def.get("signs", {}).has(key) or world.def.get("doors", {}).has(key):
+		return true
+	return D.tiles[tile_at(x, y)] in ["shrine", "chest", "bramble", "boulder", "mist", "deepwater", "lantern", "pool", "shelf", "scroll", "counter"]
+
+
+# What pressing the action button would do right now, for the button and the hint over it.
+func action_name() -> String:
+	if world.is_empty() or player.is_empty():
+		return ""
+	var dv: Vector2i = DIRS[player.facing]
+	var fx: int = player.x + dv.x
+	var fy: int = player.y + dv.y
+	var n = npc_at(fx, fy)
+	var t: String = D.tiles[tile_at(fx, fy)]
+	if n == null and t == "counter":
+		n = npc_at(fx + dv.x, fy + dv.y)
+	if n != null:
+		return "Battle" if n.get("roam", false) or n.id.begins_with("g_") else "Talk"
+	var key := "%d,%d" % [fx, fy]
+	if world.def.get("signs", {}).has(key):
+		return "Read"
+	if world.def.get("doors", {}).has(key):
+		return "Enter" if world.def.doors[key] is Dictionary else "Knock"
+	return {"shrine": "Pray", "chest": "Open", "bramble": "Look", "boulder": "Look", "mist": "Look", "deepwater": "Look",
+		"lantern": "Look", "scroll": "Read", "shelf": "Look", "pool": "Look"}.get(t, "")
+
+
+# The line under the place's name: what the story asks of you next.
+func objective() -> String:
+	var f: Dictionary = G.flags
+	if not f.intro_done:
+		return "The shrine is on fire!"
+	if f.story_done:
+		return "Befriend the calmed spirits"
+	if not f.kaito_beaten:
+		return "Follow Kaito north to the isle"
+	if shards_count() >= 5:
+		return "Take the shards to the Shrine Isle"
+	var road := ["tsurugi", "hotaru", "kawase", "fuuga", "tenku"]
+	for t in road:
+		if not f.crests.has(t):
+			return "Win the crest of " + t.capitalize()
+	return "Find the five ring shards"
 
 
 # ------------------------------------------------------------------ places and flags
@@ -1496,14 +1165,12 @@ func field_use(fx: int, fy: int, tname: String) -> void:
 			if not seen.has(nb) and nb.x >= 0 and nb.y >= 0 and nb.x < world.w and nb.y < world.h and world.map[nb.y][nb.x] == TID[tname]:
 				seen[nb] = true
 				todo.append(nb)
-	var gp := cell_pos(fx, fy)
-	glow = {"x": gp.x, "y": gp.y, "start": frame, "col": RING_COLORS[ring]}
+	glow = {"cx": fx, "cy": fy, "start": frame, "col": RING_COLORS[ring]}
 	sfx("heal")
 	await wait(40)
 	for c in cells:
 		world.map[c.y][c.x] = TID.stones if tname == "deepwater" else TID.grass
 		G.flags.cleared["%s:%d,%d" % [world.area, c.x, c.y]] = true
-	_build_cell_gfx()
 	flash = 4
 	await wait(30)
 	glow = null
@@ -1540,8 +1207,7 @@ func open_chest(x: int, y: int) -> void:
 		return
 	var c: Dictionary = chests[key]
 	world.map[y][x] = TID.chest_open
-	var gp := cell_pos(x, y)
-	glow = {"x": gp.x, "y": gp.y, "start": frame}
+	glow = {"cx": x, "cy": y, "start": frame, "col": Color(1.0, 0.84, 0.42)}
 	sfx("chest")
 	await wait(80)
 	glow = null
@@ -1713,19 +1379,16 @@ func white_out() -> void:
 
 
 # ------------------------------------------------------------------ menus
-func team_line(s: Dictionary) -> String:
-	return pad(name_of(s), 10) + " L" + pad(s.lv, 2) + pad_l(s.hp, 3) + "/" + pad_l(max_hp(s), 3)
-
-
 func pause_menu() -> void:
 	var cur := 0
-	show_mon = true
+	goal = []
 	while true:
-		var c := await choose(["TEAM", "BAG", "GEAR", "SAVE", "OPTIONS", "EXIT"], {"x": 94, "y": 20, "w": 66, "start": cur})
+		var c := await choose(["TEAM", "BAG", "GEAR", "SAVE", "OPTIONS", "EXIT"], {"kind": "pause", "start": cur, "title": "Menu", "mon": true, "rows": [
+			{"t": "Team", "i": "team", "c": "red"}, {"t": "Bag", "i": "bag", "c": "gold"}, {"t": "Gear", "i": "armor", "c": "blue"},
+			{"t": "Save", "i": "book", "c": "wind"}, {"t": "Options", "i": "cog", "c": "sky"}, {"t": "Back to the road", "i": "back", "c": "earth"}]})
 		if c < 0 or c == 5:
 			break
 		cur = c
-		show_mon = false
 		if c == 0:
 			await team_view()
 		elif c == 1:
@@ -1739,24 +1402,27 @@ func pause_menu() -> void:
 				await say("Saving is not available here.")
 		elif c == 4:
 			await options_menu()
-		show_mon = true
-	show_mon = false
+		card = null
+	card = null
 
 
 func team_view() -> void:
+	var cur := 0
 	while true:
-		var lines := [pad("YOU", 10) + " L" + pad(sam_lv(), 2) + pad_l(G.sam.hp, 3) + "/" + pad_l(sam_max(), 3)]
+		var rows := [you_row()]
 		for s in G.party:
-			lines.append(team_line(s))
-		var c := await choose(lines, {"x": 0, "y": 0, "w": W})
+			rows.append(spirit_row(s))
+		var c := await choose(rows, {"kind": "list", "title": "Your team", "rows": rows, "start": cur})
 		if c < 0:
 			return
+		cur = c
 		if c == 0:
 			await say(["That's you. You fight beside your spirits.", "Your level matches your strongest spirit.",
-				"CRESTS: " + str(G.flags.crests.size()) + " of 5.  RING SHARDS: " + str(shards_count()) + " of 5."])
+				"You have " + str(G.flags.crests.size()) + " of 5 crests and " + str(shards_count()) + " of 5 ring shards."])
 			continue
 		summary = G.party[c - 1]
-		await wait_press(["a", "b"])
+		card = null
+		await wait_press(["a", "b", "start"])
 		summary = null
 
 
@@ -1766,7 +1432,7 @@ func bag_items(in_battle: bool) -> Array:
 		if int(G.bag.get(k, 0)) > 0:
 			if in_battle and D.items[k].get("offer", false):
 				continue
-			list.append({"kind": "item", "id": k, "label": pad(D.items[k].name, 11) + " x" + str(G.bag[k])})
+			list.append({"kind": "item", "id": k, "row": item_row(k, "x" + str(G.bag[k]))})
 	return list
 
 
@@ -1777,10 +1443,10 @@ func bag_view(in_battle: bool) -> String:
 		if list.is_empty():
 			await say("There's nothing in your bag you can use now." if in_battle else "Your bag is empty.")
 			return ""
-		var labels := []
+		var rows := []
 		for l in list:
-			labels.append(l.label)
-		var c := await choose(labels, {"x": 34, "y": 0, "w": 126, "start": min(cur, list.size() - 1)})
+			rows.append(l.row)
+		var c := await choose(rows, {"kind": "list", "title": "Bag", "rows": rows, "start": min(cur, list.size() - 1), "mon": not in_battle})
 		if c < 0:
 			return ""
 		cur = c
@@ -1800,12 +1466,12 @@ func bag_view(in_battle: bool) -> String:
 # Sharing food outside battle grows a spirit's bond. Food it likes counts double.
 func share_food(id: String) -> void:
 	var it: Dictionary = D.items[id]
-	var labels := []
+	var rows := []
 	for s in G.party:
-		labels.append(pad(name_of(s), 10) + " BOND " + str(bond_level(s)))
-	set_text(["Share the " + it.name + " with?"])
-	var c := await choose(labels, {"x": 34, "y": 0, "w": 126})
-	set_text(null)
+		var r := spirit_row(s)
+		r.right = "Bond " + str(bond_level(s))
+		rows.append(r)
+	var c := await choose(rows, {"kind": "list", "title": "Share the " + it.name + " with", "rows": rows})
 	if c < 0:
 		return
 	var s: Dictionary = G.party[c]
@@ -1833,21 +1499,21 @@ func use_item(id: String, in_battle: bool) -> bool:
 		for s in G.party:
 			if s.hp <= 0:
 				targets.append(s)
-				labels.append(team_line(s))
+				labels.append(spirit_row(s))
 		if targets.is_empty():
 			await say("None of your spirits needs waking.")
 			return false
 	elif in_battle:
 		targets = [B.party[B.me], "you"]
-		labels = [name_of(B.party[B.me]), "YOU"]
+		labels = [spirit_row(B.party[B.me]), you_row()]
 	else:
 		for s in G.party:
 			if s.hp > 0:
 				targets.append(s)
-				labels.append(team_line(s))
+				labels.append(spirit_row(s))
 		targets.append("you")
-		labels.append(pad("YOU", 10) + "   " + pad_l(G.sam.hp, 3) + "/" + pad_l(sam_max(), 3))
-	var c := await choose(labels, {"x": 0 if not in_battle else 70, "y": 0 if not in_battle else 50, "w": W if not in_battle else 90})
+		labels.append(you_row())
+	var c := await choose(labels, {"kind": "list", "title": "Use the " + it.name + " on", "rows": labels})
 	if c < 0:
 		return false
 	var t = targets[c]
@@ -1885,8 +1551,12 @@ func gear_view() -> void:
 	while true:
 		var lines := []
 		for slot in D.slots:
-			lines.append(pad(slot.to_upper(), 6) + " " + (D.gear[G.equip[slot]].name if G.equip.has(slot) else "-"))
-		var c := await choose(lines, {"x": 0, "y": 0, "w": W, "start": cur})
+			var r := {"t": slot.capitalize(), "sub": "Nothing on", "i": {"blade": "sword", "armor": "armor", "charm": "charm"}[slot], "c": {"blade": "red", "armor": "blue", "charm": "gold"}[slot]}
+			if G.equip.has(slot):
+				r = gear_row(G.equip[slot], slot.capitalize())
+				r.erase("on")
+			lines.append(r)
+		var c := await choose(lines, {"kind": "list", "title": "Gear", "rows": lines, "start": cur})
 		if c < 0:
 			return
 		cur = c
@@ -1896,12 +1566,13 @@ func gear_view() -> void:
 		for g in G.gear:
 			if D.gear[g].slot == slot and not (g in ids):
 				ids.append(g)
-				labels.append(D.gear[g].name + (" (ON)" if G.equip.get(slot, "") == g else ""))
+				labels.append(gear_row(g))
 		if ids.is_empty():
 			await say("You have no " + slot.to_upper() + " gear yet. Town shops sell some.")
 			continue
-		labels.append("TAKE OFF")
-		var g := await choose(labels, {"x": 10, "y": 20, "w": 150})
+		if G.equip.has(slot):
+			labels.append({"t": "Take it off", "i": "x", "c": "red"})
+		var g := await choose(labels, {"kind": "list", "title": "Choose your " + slot, "rows": labels})
 		if g < 0:
 			continue
 		if g == ids.size():
@@ -1913,36 +1584,60 @@ func gear_view() -> void:
 
 
 func options_menu() -> void:
-	var m := {"items": [], "cols": 1, "row_h": 14, "cur": 0, "footer": func(_i): return "LEFT/RIGHT: CHANGE",
-		"col_w": 0, "x": 0, "y": 0, "w": W, "h": 12 + 4 * 14 + 14}
+	var m := {"kind": "options", "title": "Options", "items": [], "rows": [], "cols": 1, "cur": 0, "pick": -1, "step": 0, "set": -1,
+		"cancel": true, "mon": false, "note": "", "scroll": 0.0, "born": frame, "look": -1}
 	menus.append(m)
 	while true:
-		m.items = ["MUSIC   - " + pad_l(music_level, 2) + " +", "SOUND   - " + pad_l(sound_level, 2) + " +",
-			"TEXT    " + ("FAST" if fast_text else "NORMAL"), "DONE"]
+		m.rows = [{"t": "Music", "i": "note", "c": "blue", "v": music_level}, {"t": "Sound", "i": "sound", "c": "gold", "v": sound_level},
+			{"t": "Text speed", "i": "talk", "c": "red", "right": "Fast" if fast_text else "Normal"},
+			{"t": "Picture", "i": "flame", "c": "wind", "right": ["Smooth", "Balanced", "Best"][ui.quality]}, {"t": "Done", "i": "check", "c": "sky"}]
+		m.items = m.rows
 		await tick
 		var before: int = m.cur
 		if is_pressed("up") and m.cur > 0:
 			m.cur -= 1
-		if is_pressed("down") and m.cur < 3:
+		if is_pressed("down") and m.cur < 4:
 			m.cur += 1
 		if m.cur != before:
 			sfx("blip")
 		var step := 0
+		var tap := false
 		if is_pressed("left"):
 			step = -1
-		elif is_pressed("right") or (is_pressed("a") and m.cur < 3):
+		elif is_pressed("right"):
 			step = 1
-		if step != 0:
+		elif is_pressed("a") and m.cur < 4:
+			step = 1
+			tap = true
+		if m.pick >= 0:
+			m.cur = m.pick
+			m.pick = -1
+			if m.set >= 0:
+				if m.cur == 0: music_level = m.set
+				else: sound_level = m.set
+				m.set = -1
+				snd.set_levels(music_level, sound_level)
+				sfx("blip")
+				_save_settings()
+			elif m.cur == 4:
+				sfx("select")
+				break
+			else:
+				step = 1
+				tap = true
+		if step != 0 and m.cur < 4:
 			if m.cur == 0:
-				music_level = clampi(music_level + step, 0, 10) if not is_pressed("a") else (music_level + 1) % 11
+				music_level = clampi(music_level + step, 0, 10) if not tap else (music_level + 1) % 11
 			elif m.cur == 1:
-				sound_level = clampi(sound_level + step, 0, 10) if not is_pressed("a") else (sound_level + 1) % 11
+				sound_level = clampi(sound_level + step, 0, 10) if not tap else (sound_level + 1) % 11
 			elif m.cur == 2:
 				fast_text = not fast_text
+			elif m.cur == 3:
+				ui.set_quality((ui.quality + step + 3) % 3)
 			snd.set_levels(music_level, sound_level)
 			sfx("blip")
 			_save_settings()
-		if is_pressed("b") or (is_pressed("a") and m.cur == 3):
+		if is_pressed("b") or (is_pressed("a") and m.cur == 4):
 			sfx("select")
 			break
 	menus.erase(m)
@@ -1954,7 +1649,7 @@ func onsen_menu(n: Dictionary) -> void:
 	var cur := 0
 	while true:
 		set_text(["How can I help you?"])
-		var c := await choose(["REST", "SPIRIT BOX", "TRAVEL", "LEAVE"], {"x": 76, "y": 30, "w": 84, "start": cur})
+		var c := await choose(["REST", "SPIRIT BOX", "TRAVEL", "LEAVE"], {"start": cur, "cols": 2, "rows": [{"t": "Rest", "i": "spring"}, {"t": "Spirit box", "i": "box"}, {"t": "Travel", "i": "map"}, {"t": "Leave", "i": "back"}]})
 		set_text(null)
 		if c < 0 or c == 3:
 			break
@@ -1983,31 +1678,17 @@ func onsen_menu(n: Dictionary) -> void:
 
 
 func pick_spirit(list: Array, title: String) -> int:
-	var page := 0
-	while true:
-		var lines := []
-		var start := page * 5
-		for i in range(start, min(start + 5, list.size())):
-			lines.append(team_line(list[i]))
-		var more := list.size() > 5
-		if more:
-			lines.append("MORE...")
-		set_text([title])
-		var c := await choose(lines, {"x": 0, "y": 0, "w": W})
-		set_text(null)
-		if c < 0:
-			return -1
-		if more and c == lines.size() - 1:
-			page = 0 if start + 5 >= list.size() else page + 1
-			continue
-		return start + c
-	return -1
+	var rows := []
+	for s in list:
+		rows.append(spirit_row(s))
+	return await choose(rows, {"kind": "list", "title": title, "rows": rows})
 
 
 func box_menu() -> void:
 	while true:
-		set_text(["SPIRIT BOX: " + str(G.storage.size()) + " resting here."])
-		var c := await choose(["LEAVE ONE", "TAKE ONE", "DONE"], {"x": 70, "y": 30, "w": 90})
+		card = null
+		set_text(["The spirit box: " + str(G.storage.size()) + " resting here."])
+		var c := await choose(["Leave one here", "Take one along", "Done"])
 		set_text(null)
 		if c < 0 or c == 2:
 			return
@@ -2056,9 +1737,11 @@ func travel_menu() -> bool:
 	if ids.size() <= 1:
 		await say("Once you've visited other towns, I can send you there in a blink.")
 		return false
-	set_text(["Where would you like to go?"])
-	var c := await choose(labels, {"x": 40, "y": 0, "w": 120})
-	set_text(null)
+	var rows := []
+	for i in ids.size():
+		rows.append({"t": nice(labels[i]), "i": "map", "c": ["red", "earth", "gold", "blue", "wind", "sky"][i % 6]})
+	var c := await choose(labels, {"kind": "list", "title": "Where would you like to go?", "rows": rows})
+	card = null
 	if c < 0:
 		return false
 	var to: String = ids[c]
@@ -2087,7 +1770,7 @@ func shop_menu(n: Dictionary) -> void:
 	var cur := 0
 	while true:
 		set_text(["What can I do for you?"])
-		var c := await choose(["BUY", "SELL", "LEAVE"], {"x": 96, "y": 30, "w": 64, "start": cur})
+		var c := await choose(["Buy", "Sell", "Leave"], {"start": cur, "cols": 3, "rows": [{"t": "Buy", "i": "bag"}, {"t": "Sell", "i": "coin"}, {"t": "Leave", "i": "back"}]})
 		set_text(null)
 		if c < 0 or c == 2:
 			break
@@ -2096,6 +1779,7 @@ func shop_menu(n: Dictionary) -> void:
 			await shop_buy(n.shop)
 		else:
 			await shop_sell()
+		card = null
 	show_mon = false
 	await say(n.name + ": Thank you! Come again.")
 
@@ -2108,9 +1792,16 @@ func shop_buy(stock: Array) -> void:
 		for id in stock:
 			var kind := "gear" if D.gear.has(id) else "item"
 			kinds.append(kind)
-			var nm: String = D.gear[id].name if kind == "gear" else D.items[id].name
-			labels.append(pad(nm, 13) + pad_l(price_of(kind, id), 5))
-		var c := await choose(labels, {"x": 0, "y": 20, "w": W, "start": cur})
+			var r: Dictionary = gear_row(id) if kind == "gear" else item_row(id)
+			r.price = price_of(kind, id)
+			r.dim = r.price > G.mon
+			if kind == "gear" and id in G.gear:
+				r.right = "Yours"
+				r.erase("price")
+			elif int(G.bag.get(id, 0)) > 0:
+				r.have = int(G.bag[id])
+			labels.append(r)
+		var c := await choose(labels, {"kind": "list", "title": "Buy", "rows": labels, "start": cur, "mon": true})
 		if c < 0:
 			return
 		cur = c
@@ -2143,12 +1834,12 @@ func shop_buy(stock: Array) -> void:
 		for q in [1, 5, 10]:
 			if q * price <= G.mon:
 				counts.append(q)
-				cl.append(pad(str(q), 3) + pad_l(q * price, 5) + " MON")
+				cl.append({"t": str(q), "price": q * price})
 		if counts.is_empty():
 			await say("You don't have enough MON.")
 			continue
 		set_text(["How many " + it.name + "?"])
-		var q := await choose(cl, {"x": 60, "y": 30, "w": 100})
+		var q := await choose(cl, {"rows": cl, "cols": 3})
 		set_text(null)
 		if q < 0:
 			continue
@@ -2166,29 +1857,21 @@ func shop_sell() -> void:
 		for k in D.items:
 			if int(G.bag.get(k, 0)) > 0:
 				list.append({"kind": "item", "id": k})
-				labels.append(pad(D.items[k].name + " x" + str(G.bag[k]), 15) + pad_l(price_of("item", k) / 2, 5))
+				var r := item_row(k)
+				r.price = price_of("item", k) / 2
+				r.have = int(G.bag[k])
+				labels.append(r)
 		for g in G.gear:
 			list.append({"kind": "gear", "id": g})
-			var on: bool = G.equip.get(D.gear[g].slot, "") == g
-			labels.append(pad(D.gear[g].name + ("*" if on else ""), 15) + pad_l(price_of("gear", g) / 2, 5))
+			var gr := gear_row(g)
+			gr.price = price_of("gear", g) / 2
+			labels.append(gr)
 		if list.is_empty():
 			await say("You have nothing to sell.")
 			return
-		var page: int = cur / 6
-		if page * 6 >= list.size():
-			page = 0
-		var start := page * 6
-		var shown: Array = labels.slice(start, start + 6)
-		var more: bool = list.size() > 6
-		if more:
-			shown.append("MORE...")
-		var c := await choose(shown, {"x": 0, "y": 20, "w": W, "start": clampi(cur - start, 0, shown.size() - 1)})
+		var c := await choose(labels, {"kind": "list", "title": "Sell", "rows": labels, "start": clampi(cur, 0, list.size() - 1), "mon": true})
 		if c < 0:
 			return
-		if more and c == shown.size() - 1:
-			cur = 0 if start + 6 >= list.size() else start + 6
-			continue
-		c += start
 		cur = c
 		var e: Dictionary = list[c]
 		var value: int = price_of(e.kind, e.id) / 2
@@ -2305,9 +1988,10 @@ func battle(opts: Dictionary) -> String:
 		"hud_foe": false, "hud_me": false, "foe_hp": float(opts.enemy.hp), "me_hp": float(G.party[first].hp),
 		"sam_hp": float(G.sam.hp), "bond": 0, "bond_show": 0.0, "bond_told": false,
 		"aim": "spirit", "show_aim": false, "turn": 0,
-		"last_action": 0, "last_move": 0, "last_stance": 0, "foe_blink": false, "me_blink": false, "sam_blink": false,
+		"last_row": 1, "last_move": 0, "last_stance": 0, "fx": null, "me_act": "", "sam_act": "", "foe_act": "", "sam_guard": false, "area": "", "foe_blink": false, "me_blink": false, "sam_blink": false,
 		"shake": 0, "foe_lunge": 0, "me_lunge": 0, "sam_lunge": 0, "foe_sink": 0, "me_sink": 0,
 	}
+	B.area = "shrine" if kind == "boss" else str(G.get("area", D.start_area))
 	var bl0 := bond_level(G.party[first])
 	B.bond = bl0 * 4
 	B.bond_show = float(B.bond)
@@ -2409,55 +2093,91 @@ func add_bond(n: float) -> void:
 		await tick
 
 
+# One screen for the whole turn: your own stance, your spirit's techniques, and the
+# Kizuna Strike when the bond is full. Tapping a technique starts the turn.
 func choose_action() -> Dictionary:
+	var ST := ["strike", "guard", "counter"]
 	while true:
 		var me: Dictionary = B.party[B.me]
 		B.show_aim = true
-		set_text([aim_line(), "WHAT NOW?"])
-		var c := await choose(["FIGHT", "TEAM", "BAG", "RUN"], {"x": 72, "y": 96, "w": 88, "h": 48, "cols": 2, "col_w": 38, "row_h": 16, "cancel": false, "start": B.last_action})
-		B.last_action = c
-		if c == 0:
-			set_text(null)
-			var ids := []
-			var names := []
-			if B.bond >= 100:
-				ids.append("kizuna")
-				names.append("KIZUNA STRIKE")
-			for m in me.moves:
-				ids.append(m)
-				names.append(D.moves[m].name)
-			var footer := func(i: int) -> String:
-				if ids[i] == "kizuna":
-					return "SPIRIT + BLADE  POW 90"
-				var mv: Dictionary = D.moves[ids[i]]
-				return mv.ring.to_upper() + ("  POW " + str(mv.power) if int(mv.power) > 0 else "  SKILL")
-			var start: int = 0 if B.bond >= 100 else min(B.last_move, ids.size() - 1)
-			var m := await choose(names, {"x": 0, "y": 80, "w": W, "h": 64, "row_h": 10, "footer": footer, "start": start})
-			if m < 0:
+		var full: bool = B.bond >= 100
+		var m := {"kind": "battle", "moves": me.moves, "stance": B.last_stance, "row": 1, "cur": min(B.last_move, me.moves.size() - 1), "tap": [],
+			"full": full, "born": frame, "note": nice(aim_line()), "cancel": false, "title": "", "mon": false}
+		if full:
+			m.row = 2
+			m.cur = 0
+		menus.append(m)
+		var go := []
+		while go.is_empty():
+			await tick
+			if menus[-1] != m:
 				continue
-			if ids[m] == "kizuna":
+			var n: int = [3, me.moves.size(), 1 if full else 0, 3][m.row]
+			var b0 := [m.row, m.cur, m.stance]
+			if is_pressed("up") or is_pressed("down"):
+				var step := -1 if is_pressed("up") else 1
+				if m.row == 1 and me.moves.size() == 4 and ui.move_cols() == 2 and m.cur + step * 2 >= 0 and m.cur + step * 2 < 4:
+					m.cur += step * 2
+				else:
+					var r: int = m.row + step
+					if r == 2 and not full:
+						r += step
+					if r >= 0 and r <= 3:
+						m.row = r
+						m.cur = [m.stance, min(B.last_move, me.moves.size() - 1), 0, 0][r]
+			elif is_pressed("left") and m.cur > 0:
+				m.cur -= 1
+			elif is_pressed("right") and m.cur < n - 1:
+				m.cur += 1
+			if m.row == 0 and b0[0] == 0:
+				m.stance = m.cur
+			if is_pressed("select"):
+				m.stance = (m.stance + 1) % 3
+				if m.row == 0:
+					m.cur = m.stance
+			for i in me.moves.size():
+				if is_pressed("k%d" % (i + 1)):
+					go = ["move", i]
+			if is_pressed("a"):
+				match m.row:
+					0:
+						m.stance = m.cur
+						m.row = 1
+						m.cur = min(B.last_move, me.moves.size() - 1)
+					1: go = ["move", m.cur]
+					2: go = ["kizuna"]
+					3: go = [["team"], ["bag"], ["run"]][m.cur]
+			if not m.tap.is_empty():
+				if m.tap[0] == "stance":
+					m.stance = m.tap[1]
+					if m.row == 0:
+						m.cur = m.stance
+				else:
+					go = m.tap
+				m.tap = []
+			if b0 != [m.row, m.cur, m.stance]:
+				sfx("blip")
+			B.last_stance = m.stance
+		sfx("select")
+		menus.erase(m)
+		match go[0]:
+			"kizuna":
 				return {"type": "move", "move": "kizuna", "stance": ""}
-			B.last_move = m
-			var stance_help := func(i: int) -> String:
-				return ["YOU SLASH THE FOE TOO", "HALVE DAMAGE THIS TURN", "IF IT EYES YOU, HIT BACK"][i]
-			set_text(null)
-			var st := await choose(["STRIKE", "GUARD", "COUNTER"], {"x": 0, "y": 80, "w": W, "h": 64, "row_h": 10, "footer": stance_help, "start": B.last_stance})
-			if st < 0:
-				continue
-			B.last_stance = st
-			return {"type": "move", "move": ids[m], "stance": ["strike", "guard", "counter"][st]}
-		elif c == 1:
-			set_text(null)
-			var idx := await choose_team(false)
-			if idx >= 0:
-				return {"type": "switch", "idx": idx}
-		elif c == 2:
-			set_text(null)
-			var item := await bag_view(true)
-			if item != "":
-				return {"type": "item", "item": item}
-		else:
-			return {"type": "run"}
+			"move":
+				B.last_move = go[1]
+				return {"type": "move", "move": me.moves[go[1]], "stance": ST[m.stance]}
+			"team":
+				var idx := await choose_team(false)
+				card = null
+				if idx >= 0:
+					return {"type": "switch", "idx": idx}
+			"bag":
+				var item := await bag_view(true)
+				if item != "":
+					return {"type": "item", "item": item}
+				card = null
+			"run":
+				return {"type": "run"}
 	return {}
 
 
@@ -2469,9 +2189,12 @@ func choose_team(forced: bool) -> int:
 			break
 	while true:
 		var lines := []
-		for s in B.party:
-			lines.append(team_line(s))
-		var c := await choose(lines, {"x": 0, "y": 0, "w": W, "cancel": not forced, "start": start})
+		for i in B.party.size():
+			var r := spirit_row(B.party[i])
+			if i == B.me and B.party[i].hp > 0:
+				r.right = "Fighting"
+			lines.append(r)
+		var c := await choose(lines, {"kind": "list", "title": "Who fights next?", "rows": lines, "cancel": not forced, "start": start})
 		if c < 0:
 			return -1
 		var s: Dictionary = B.party[c]
@@ -2488,13 +2211,26 @@ func choose_team(forced: bool) -> int:
 func lunge(side: String) -> void:
 	var key: String = {"me": "me_lunge", "foe": "foe_lunge", "sam": "sam_lunge"}[side]
 	var dirv := -1 if side == "foe" else 1
-	for i in [3, 6, 8, 6, 3, 0]:
+	B[side + "_act"] = "strike"
+	await wait(5)
+	for i in [2, 4, 6, 8, 8, 7, 5, 3, 1, 0]:
 		B[key] = i * dirv
 		await tick
 
 
+# The attack crosses the field: ui and battle3d draw it from B.fx.
+func cast(id: String, ring: String, from: String, to: String) -> void:
+	B[from + "_act"] = "strike" if id == "kizuna" else "cast"
+	await wait(14)
+	B.fx = {"id": id, "ring": ring, "from": from, "to": to, "start": frame, "len": 26 if id != "kizuna" else 34}
+	sfx("select")
+	await wait(B.fx.len)
+	B.fx = null
+
+
 func blink(key: String, big: bool) -> void:
 	B[key] = true
+	B[key.trim_suffix("_blink") + "_act"] = "hurt"
 	if big:
 		B.shake = 20
 	sfx("hit")
@@ -2514,6 +2250,11 @@ func status_move(mv: Dictionary, side: String) -> void:
 	var who: String = name_of(B.party[B.me]) if mine else foe_label()
 	var stat := "atk" if "atk" in eff else "def"
 	var delta := 1 if eff.ends_with("up") else -1
+	B[side + "_act"] = "cast"
+	B.fx = {"id": "up" if delta > 0 else "down", "ring": mv.ring, "from": "me" if mine else "foe", "to": "me" if mine else "foe", "start": frame, "len": 40}
+	sfx("select")
+	await wait(40)
+	B.fx = null
 	if abs(target[stat] + delta) > 6:
 		await say("Nothing happened.")
 		return
@@ -2552,9 +2293,12 @@ func my_attack(move_id: String) -> void:
 		await status_move(mv, "me")
 		return
 	if kizuna:
-		await lunge("sam")
-	else:
+		B.sam_act = "strike"
+		await cast("kizuna", mv.ring, "sam", "foe")
+	elif move_id == "headbutt" or move_id == "moon_dash" or move_id == "blight_fang":
 		await lunge("me")
+	else:
+		await cast(move_id, mv.ring, "me", "foe")
 	# Sky techniques ignore the attacker's own stat drops.
 	var atk_stage: int = max(0, B.me_stage.atk) if mv.ring == "sky" else B.me_stage.atk
 	var dmg := base_damage(me.lv, stat_of(me, "atk") * stage_mul(atk_stage), int(mv.power), stat_of(B.enemy, "def") * stage_mul(B.foe_stage.def))
@@ -2590,7 +2334,8 @@ func enemy_move() -> String:
 
 
 func foe_attack(stance: String) -> void:
-	var mv: Dictionary = D.moves[enemy_move()]
+	var mid := enemy_move()
+	var mv: Dictionary = D.moves[mid]
 	var e: Dictionary = B.enemy
 	var me: Dictionary = B.party[B.me]
 	await say(foe_label() + " used " + mv.name + "!")
@@ -2600,7 +2345,10 @@ func foe_attack(stance: String) -> void:
 	if int(mv.power) == 0:
 		await status_move(mv, "foe")
 		return
-	await lunge("foe")
+	if mid in ["headbutt", "moon_dash", "blight_fang"]:
+		await lunge("foe")
+	else:
+		await cast(mid, mv.ring, "foe", "sam" if B.aim == "you" else "me")
 	var atk := stat_of(e, "atk") * stage_mul(B.foe_stage.atk)
 	var rnd := 0.85 + randf() * 0.15
 	if B.aim == "you":
@@ -2686,6 +2434,7 @@ func after_hit() -> String:
 		if not any_left:
 			return "lose"
 		var idx := await choose_team(true)
+		card = null
 		await send_out(idx, false)
 		return "fainted"
 	return ""
@@ -2712,9 +2461,9 @@ func intro_hint() -> void:
 		return
 	if B.turn == 1:
 		await say(["KOHAKU fights, and so do you.", "Each turn, watch who the foe is eyeing.",
-			"It's eyeing YOU. Pick a technique, then COUNTER to hit back."])
+			"It's eyeing YOU. Choose COUNTER, then pick a technique to hit back."])
 	elif B.turn == 2:
-		await say(["Now it's eyeing KOHAKU.", "Pick STRIKE, and your blade attacks after KOHAKU."])
+		await say(["Now it's eyeing KOHAKU.", "Choose STRIKE, and your blade attacks after KOHAKU."])
 
 
 func battle_turns() -> String:
@@ -2725,7 +2474,7 @@ func battle_turns() -> String:
 		await intro_hint()
 		if B.bond >= 100 and not B.bond_told:
 			B.bond_told = true
-			await say(["Your BOND is full!", "KIZUNA STRIKE is ready in your technique list."])
+			await say(["Your BOND is full!", "KIZUNA STRIKE is ready!"])
 		var act := await choose_action()
 		set_text(null)
 		var r := ""
@@ -2754,7 +2503,9 @@ func battle_turns() -> String:
 				await say("Save offerings for after the battle.")
 				B.turn -= 1
 				continue
-			if not await use_item(act.item, true):
+			var used := await use_item(act.item, true)
+			card = null
+			if not used:
 				B.turn -= 1
 				continue
 			await foe_attack("")
@@ -2811,11 +2562,10 @@ func befriend() -> void:
 		return
 	var labels := []
 	for k in offers:
-		labels.append(pad(D.items[k].name, 8) + " ~" + str(G.bag[k]))
-	labels.append("LEAVE")
-	set_text(["Offer it something?"])
-	var c := await choose(labels, {"x": 70, "y": 30, "w": 90})
-	set_text(null)
+		labels.append(item_row(k, "x" + str(G.bag[k])))
+	labels.append({"t": "Leave it be", "i": "back", "c": "earth"})
+	var c := await choose(labels, {"kind": "list", "title": "Offer it something?", "rows": labels})
+	card = null
 	if c < 0 or c >= offers.size():
 		await say(name_of(e) + " drifts away.")
 		return
@@ -2877,6 +2627,19 @@ func level_up(s: Dictionary) -> void:
 			await learn_move(s, pair[1])
 
 
+func move_row(id: String) -> Dictionary:
+	var mv: Dictionary = D.moves[id]
+	return {"t": nice(mv.name), "ring": mv.ring, "i": move_icon(id), "c": mv.ring, "right": "Power " + str(mv.power) if int(mv.power) > 0 else "Skill"}
+
+
+func move_icon(id: String) -> String:
+	return {"headbutt": "head", "foxfire": "flame", "glare": "focus", "focus": "focus", "harden": "shield", "starfall": "star", "moss_slam": "head", "blight_fang": "star", "kite_dive": "wind"}.get(id, ring_icon(D.moves[id].ring))
+
+
+static func ring_icon(r: String) -> String:
+	return {"fire": "flame", "water": "drop", "wind": "wind", "earth": "rock", "sky": "moon"}.get(r, "star")
+
+
 func learn_move(s: Dictionary, mid: String) -> void:
 	var mv: Dictionary = D.moves[mid]
 	if mid in s.moves:
@@ -2889,8 +2652,9 @@ func learn_move(s: Dictionary, mid: String) -> void:
 	if await yes_no("Forget a technique for " + mv.name + "?"):
 		var names := []
 		for m in s.moves:
-			names.append(D.moves[m].name)
-		var c := await choose(names, {"x": 30, "y": 8})
+			names.append(move_row(m))
+		var c := await choose(names, {"kind": "list", "title": "Forget which technique?", "rows": names})
+		card = null
 		if c >= 0:
 			var old: String = D.moves[s.moves[c]].name
 			s.moves[c] = mid
@@ -2903,32 +2667,31 @@ func learn_move(s: Dictionary, mid: String) -> void:
 func title_screen() -> String:
 	bgm("village")
 	mode = "title"
-	TITLE.items = []
-	TITLE.cur = 0
 	for i in 20:
 		fade = 1.0 - (i + 1) / 20.0
 		await tick
 	fade = 0.0
+	TITLE.items = []
 	await wait_press(["a", "start"])
-	TITLE.items = ["CONTINUE", "NEW GAME", "OPTIONS"] if has_save() else ["NEW GAME", "OPTIONS"]
+	sfx("select")
 	while true:
-		await tick
-		if menus.size() > 0:
+		var rows := [{"t": "New game", "i": "star", "c": "gold"}, {"t": "Options", "i": "cog", "c": "blue"}]
+		if has_save():
+			rows.push_front({"t": "Continue", "i": "paw", "c": "red"})
+		TITLE.items = rows
+		var c := await choose(rows, {"kind": "title", "rows": rows, "cancel": false})
+		var pick: String = rows[c].t
+		if pick == "Options":
+			await options_menu()
 			continue
-		if is_pressed("up"):
-			TITLE.cur = max(0, TITLE.cur - 1)
-		if is_pressed("down"):
-			TITLE.cur = min(TITLE.items.size() - 1, TITLE.cur + 1)
-		if any_pressed(["a", "start"]):
-			var choice: String = TITLE.items[TITLE.cur]
-			if choice == "OPTIONS":
-				await options_menu()
+		if pick == "New game" and has_save():
+			if not await yes_no("Start over? Your saved journey will be replaced once the first night is over.", "Start over", "Go back"):
 				continue
-			for i in 16:
-				fade = (i + 1) / 16.0
-				await tick
-			TITLE.items = []
-			return choice
+		for i in 16:
+			fade = (i + 1) / 16.0
+			await tick
+		TITLE.items = []
+		return "CONTINUE" if pick == "Continue" else "NEW GAME"
 	return ""
 
 

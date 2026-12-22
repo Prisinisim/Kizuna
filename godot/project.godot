@@ -5,7 +5,7 @@ config_version=5
 [application]
 
 config/name="Kizuna"
-config/description="A retro handheld spirit RPG by Prisinisim."
+config/description="A spirit samurai RPG by Prisinisim."
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 boot_splash/show_image=false
@@ -14,8 +14,8 @@ config/icon="res://icon.png"
 
 [display]
 
-window/size/viewport_width=540
-window/size/viewport_height=900
+window/size/viewport_width=1280
+window/size/viewport_height=720
 window/stretch/mode="disabled"
 window/handheld/orientation=6
 window/vsync/vsync_mode=1
@@ -34,7 +34,59 @@ common/max_physics_steps_per_frame=4
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-textures/canvas_textures/default_texture_filter=0
 environment/defaults/default_clear_color=Color(0.105, 0.09, 0.12, 1)
-2d/snap/snap_2d_transforms_to_pixel=true
-2d/snap/snap_2d_vertices_to_pixel=true
+
+[shader_globals]
+
+sun_dir={
+"type": "vec3",
+"value": Vector3(-0.45, 0.72, 0.52)
+}
+sun_col={
+"type": "vec3",
+"value": Vector3(0.42, 0.5, 0.85)
+}
+sky_col={
+"type": "vec3",
+"value": Vector3(0.26, 0.28, 0.52)
+}
+gnd_col={
+"type": "vec3",
+"value": Vector3(0.12, 0.09, 0.16)
+}
+fog_col={
+"type": "vec4",
+"value": Vector4(0.1, 0.11, 0.26, 0)
+}
+lmap_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 0.01, 0.01)
+}
+lmap={
+"type": "sampler2D",
+"value": ""
+}
+key_pos={
+"type": "vec3",
+"value": Vector3(1.6, 2.2, 2.6)
+}
+key_col={
+"type": "vec3",
+"value": Vector3(1.9, 1.35, 0.95)
+}
+see={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+to_cam={
+"type": "vec3",
+"value": Vector3(0, 0.8, 0.6)
+}
+lamp_col={
+"type": "vec4",
+"value": Vector4(1, 0.7, 0.4, 0.62)
+}
+feet={
+"type": "vec4",
+"value": Vector4(0, 0, -99, 0)
+}

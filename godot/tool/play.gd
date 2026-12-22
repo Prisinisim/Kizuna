@@ -1,0 +1,118 @@
+# plays the real game by script: godot res://tool/play.tscn -- steps.json
+extends Node
+var m
+func _ready() -> void:
+	var a := OS.get_cmdline_user_args()
+	var S: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(a[0]))
+	get_window().size = Vector2i(S.w, S.h)
+	await get_tree().process_frame
+	m = load("res://main.tscn").instantiate()
+	add_child(m)
+	m.game.picture = S.get("q", 2)
+	m.ui.quality = m.game.picture
+	m.apply_quality()
+	if S.get("touch", false): m.ui.touch = true
+	seed(S.get("seed", 5))
+	m.stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var n := 0
+	for s in S.steps:
+		match s[0]:
+			"wait": for i in int(s[1]): await get_tree().process_frame
+			"key":
+				m.game.set_held(s[1], true)
+				await get_tree().process_frame
+				await get_tree().process_frame
+				m.game.set_held(s[1], false)
+				for i in int(s[2] if s.size() > 2 else 6): await get_tree().process_frame
+			"hold":
+				m.game.set_held(s[1], true)
+				for i in int(s[2]): await get_tree().process_frame
+				m.game.set_held(s[1], false)
+			"until":   # press a until something is so
+				for i in 4000:
+					if ex(s[1]): break
+					if i % 6 == 0 and (s[2] if s.size() > 2 else true): m.game.queued["a"] = true
+					await get_tree().process_frame
+				if not ex(s[1]): print("print NEVER ", s[1])
+			"tap":
+				m.ui.point_down(0, Vector2(s[1], s[2]))
+				for i in 3: await get_tree().process_frame
+				m.ui.point_up(0, Vector2(s[1], s[2]))
+				for i in 4: await get_tree().process_frame
+			"do": ex(s[1])
+			"print": print("print ", s[1], " = ", ex(s[1]))
+			"shot":
+				m.stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+				await get_tree().process_frame
+				await get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				var r = m.stage.get_viewport_rid()
+				print("print ", s[1], " tris ", RenderingServer.viewport_get_render_info(r, 0, 1), " calls ", RenderingServer.viewport_get_render_info(r, 0, 2), " size ", m.stage.size)
+				get_viewport().get_texture().get_image().save_png(s[1])
+				m.stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	get_tree().quit()
+func ex(t: String):
+	var e := Expression.new()
+	if e.parse(t, ["g", "ui", "m"]) != OK:
+		print("print BAD ", t, e.get_error_text())
+		return null
+	return e.execute([m.game, m.ui, m], self)
+func give(id: String, lv: int) -> void:
+	m.game.G.party.append(m.game.make_spirit(id, lv))
+func go(area: String, x: int, y: int, f := "down") -> void:
+	m.game.G.area = area
+	m.game.G.player = {"x": x, "y": y, "facing": f}
+	m.game.setup_world()
+func started() -> void:
+	m.game.G.flags.intro_done = true
+func begin(area: String, x: int, y: int, f := "down") -> void:   # a save past the first night, then Continue
+	m.game.new_game()
+	started()
+	give(m.game.D.partner, int(m.game.D.partner_level))
+	go(area, x, y, f)
+	m.game.save_game()
+func area(a: String) -> void:
+	m.game.G.area = a
+func fight(ar: String, pal: String, foe: String, kind := "wild", lv := 14) -> void:
+	m.game.busy = true
+	area(ar)
+	m.game.G.party.insert(0, m.game.make_spirit(pal, lv))
+	m.game.G.sam.hp = m.game.sam_max()
+	m.game.battle({"enemy": m.game.make_spirit(foe, lv), "kind": kind, "name": foe.to_upper()})
+func who(a: String, key: String) -> Dictionary:
+	for n in m.game.world.npcs:
+		if n.has(key) or key in str(n.get("kind", "")) or key in str(n.id): return n
+	return {"name": "KEEPER", "shop": m.game.D.items.keys().slice(0, 5)}
+func talk(kind: String) -> void:
+	var g = m.game
+	g.busy = true
+	match kind:
+		"onsen": await g.onsen_menu(who("", "onsen"))
+		"shop": await g.shop_menu(who("", "shop"))
+		"options": await g.options_menu()
+		"learn": await g.learn_move(g.G.party[0], "tidal_slash" if g.D.moves.has("tidal_slash") else g.D.moves.keys()[-2])
+	g.busy = false
+func rich() -> void:
+	var g = m.game
+	g.G.mon = 5200
+	for a in g.D.areas:
+		if g.D.areas[a].has("travel") and not (a in g.G.flags.visited): g.G.flags.visited.append(a)
+	for s in g.G.party:
+		var i := 0
+		while s.moves.size() < 4:
+			var k: String = g.D.moves.keys()[i]
+			if not (k in s.moves): s.moves.append(k)
+			i += 3
+	for k in g.D.items: g.G.bag[k] = 3
+func lineup(names: String, yaw: float) -> void:
+	var w = m.w3d
+	var i := 0
+	for n in names.split(","):
+		var a := Actor.new()
+		a.setup(n, 0.86)
+		a.gaze = 0.42
+		w.holder.add_child(a)
+		a.position = Vector3(m.game.G.player.x + 0.5 + (i % 5 - 2) * 1.5, 0, m.game.G.player.y - 1.6 + (i / 5) * 1.9)
+		a.yaw = yaw; a.want_yaw = yaw
+		a.animate(0.01); a.animate(0.01)
+		i += 1

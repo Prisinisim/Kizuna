@@ -1,0 +1,91 @@
+shader_type spatial;
+render_mode unshaded, cull_back;
+#include "res://shaders/lit.gdshaderinc"
+uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
+uniform float glowk = 1.0;
+uniform float dscale = 6.0;
+uniform float blink = 0.0;
+uniform vec4 lidc = vec4(0.98, 0.80, 0.68, 1.0);
+uniform float dissolve = 0.0;
+uniform bool cut = false;
+varying vec4 lmv;
+varying vec4 mt;
+varying vec3 op;
+varying vec3 on;
+varying vec3 wp;
+varying vec3 wn;
+varying vec4 vc;
+varying vec4 rt;
+void vertex() {
+	mt = unpack(CUSTOM0.x); op = VERTEX; on = NORMAL; vc = vec4(s2l(COLOR.rgb), COLOR.a); rt = INSTANCE_CUSTOM;
+	if (rig) { vec3 v = VERTEX, n = NORMAL; pose(CUSTOM1.x, v, n); VERTEX = v; NORMAL = n; }
+	if (mt.w > 0.0 && mt.z != 4.0) {
+		vec3 o = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float t = TIME * 1.6 + o.x * 0.9 + o.z * 0.7;
+		VERTEX.x += mt.w * 0.10 * (sin(t) + 0.5 * sin(t * 2.3 + o.y * 3.0)); VERTEX.z += mt.w * 0.06 * sin(t * 1.3 + 1.7);
+	}
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	if (rig) lmv = ground_light(MODEL_MATRIX[3].xyz); else { lmv = ground_light(wp); lmv.a = mix(lmv.a, 1.0, clamp(wp.y * 0.9, 0.0, 1.0)); }
+	lmv.rgb *= exp(-max(wp.y - 0.8, 0.0) * 0.5);
+}
+// overlapping rounded scales: height 0 at the edge of a scale, 1 at its middle
+float scales(vec2 p) {
+	for (int i = 0; i < 3; i++) { float r = floor(p.x) + 1.0 - float(i), o = 0.5 * mod(r, 2.0); vec2 c = vec2(r - 0.1, floor(p.y - o) + 0.5 + o), d = (p - c) / vec2(1.12, 0.60); float l = dot(d, d); if (l < 1.0) return sqrt(1.0 - l); }
+	return 0.0;
+}
+void fragment() {
+	if (cut && see_cut(wp, FRAGCOORD.xy)) discard;
+	int k = int(mt.z + 0.5);
+	vec3 N = normalize(wn), V = normalize(CAMERA_POSITION_WORLD - wp);
+	vec4 at = texture(atlas, UV);
+	if (k == 13 && UV.x > 5.0) {
+		at = vec4(1.0); float h = scales(UV), fw = smoothstep(0.75, 0.25, max(fwidth(UV.x), fwidth(UV.y))); vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX);
+		vec3 n0 = normalize(cross(dx, dy)); vec3 g = cross(dy, n0) * dFdx(h) + cross(n0, dx) * dFdy(h); float dt = max(abs(dot(dx, cross(dy, n0))), 1e-7);
+		vec3 gw = (INV_VIEW_MATRIX * vec4(g / dt, 0.0)).xyz; gw *= 0.022 * fw * smoothstep(0.05, 0.5, h); N = normalize(N - gw / max(length(gw) / 0.55, 1.0)); at.rgb = vec3(mix(0.88, mix(0.42, 1.18, smoothstep(0.0, 0.75, h)), fw));
+	}
+	vec3 a = vc.rgb * ((k == 2) ? vec3(1.0) : s2l(at.rgb)) * (cut ? vec3(1.0) : tint.rgb);
+	if (cut && k == 14) { vec3 rc = s2l(rt.rgb); a = rc * pow(dot(a, vec3(0.3, 0.5, 0.2)) * 7.0, 1.45) * 0.92; }
+	float gl = mt.x, ao = vc.a, det = 0.5;
+	if (k == 1 || k == 2 || k == 4 || (k > 5 && k < 10) || k > 12) {
+		vec3 aw = pow(abs(on), vec3(4.0)); aw /= aw.x + aw.y + aw.z;
+		vec3 q = op * dscale; if (k == 2 || k == 4) q *= vec3(1.3, 0.45, 1.3); if (k == 6) q *= 0.42;
+		if (k == 2) det = texture(detail, UV).g * 0.6 + texture(detail, UV * vec2(2.7, 1.3)).g * 0.4;
+		else { vec4 d = texture(detail, q.zy) * aw.x + texture(detail, q.xz) * aw.y + texture(detail, q.xy) * aw.z;
+		det = (k == 1) ? d.r : ((k == 2 || k == 4 || k == 8) ? d.g : ((k == 6) ? d.g * 0.65 + d.a * 0.35 : d.b)); }
+		float amt = (k == 1) ? 0.30 : ((k == 2) ? 0.55 : ((k == 4) ? 0.45 : ((k == 13) ? 0.3 : ((k == 7 && rig) ? 0.28 : ((k == 6) ? 0.42 : 0.9)))));
+		a *= 1.0 + (det - 0.5) * 2.0 * amt;
+	}
+	vec3 lp = lmv.rgb; float lsh = lmv.a;
+	float nl = dot(N, sun_dir), wr = (k == 3) ? 0.45 : ((k == 4 || k == 2) ? 0.35 : 0.12);
+	float dm = clamp((nl + wr) / (1.0 + wr), 0.0, 1.0);
+	float sao = mix(ao, 1.0, 0.35);
+	vec3 L = mix(gnd_col, sky_col, N.y * 0.5 + 0.5) * ao + sun_col * dm * lsh * sao + lp * mix(ao, 1.0, 0.4) * (0.6 + 0.4 * N.y);
+	// skin and fur let light through and never go grey in the shade
+	if (k == 3) L += vec3(0.20, 0.055, 0.03) * (1.0 - dm * 0.6) * mix(0.4, 1.0, ao) * (0.4 + 0.6 * lsh);
+	vec3 kd = key_pos - wp; float kl = length(kd); kd /= kl;
+	L += key_col * clamp((dot(N, kd) + wr) / (1.0 + wr), 0.0, 1.0) / (1.0 + kl * kl * 0.12) * sao;
+	vec3 c = a * L;
+	if (k == 3) c += a * vec3(0.55, 0.11, 0.05) * clamp(dm * (1.0 - dm) * 3.2, 0.0, 1.0) * sun_col * 0.45 * lsh;
+	vec3 H = normalize(sun_dir + V); float sh = mix(6.0, 180.0, gl * gl), nh = max(dot(N, H), 0.0);
+	float sp = pow(nh, sh), si = gl * gl * 1.1 + 0.015; vec3 sc = vec3(1.0);
+	if (k == 2) {
+		vec3 T = normalize(vec3(0.0, 1.0, 0.0) - N * N.y + vec3(0.0, 1e-3, 0.0)); float s1 = dot(T, H) + (det - 0.5) * 0.34;
+		sp = pow(clamp(1.0 - s1 * s1, 0.0, 1.0), 22.0) * clamp(nl * 1.4 + 0.25, 0.0, 1.0); si = 0.20; sc = vec3(1.0, 0.9, 0.82);
+	}
+	if (k == 5) sc = a * 2.2;
+	if (k == 12) si = 0.0;
+	if (k == 4 && mt.w > 0.0) c *= 0.84;
+	c += sc * sun_col * sp * si * ao * lsh;
+	float fr = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0), up = clamp(N.y * 0.6 + 0.5, 0.0, 1.0);
+	if (k == 5) c += a * mix(gnd_col, sky_col * 2.4, smoothstep(-0.3, 0.6, reflect(-V, N).y)) * 0.8;
+	if (k == 13) c += mix(vec3(0.35, 0.12, 0.8), vec3(0.9, 0.35, 0.2), fr) * fr * 0.4 * ao;
+	if (k == 14 || k == 11) c += sky_col * 0.9 * gl * smoothstep(0.1, 0.9, reflect(-V, N).y) * ao;
+	float rk = (k == 12) ? 0.0 : ((k == 3) ? 0.42 : ((k == 4) ? 0.8 : 0.35));
+	c += (sky_col * 0.8 + sun_col * 0.25 * lsh) * fr * rk * up * ao * ((k == 4 || k == 3) ? mix(vec3(1.0), a * 2.0, 0.6) : vec3(1.0));
+	if (k == 12) {   // eyes: painted depth and catchlights, lit but never dark; the lid slides down for a blink
+		c = a * (0.50 + 0.42 * clamp(L, 0.0, 1.3));
+		if (blink > 0.0) { float cv = fract(UV.y * 5.3333333), ld = mix(-0.05, 0.86, blink); vec3 lc = s2l(lidc.rgb) * clamp(L, 0.0, 1.4) * 0.92; c = mix(c, lc, step(cv, ld)); c = mix(c, vec3(0.05, 0.02, 0.02), smoothstep(0.10, 0.05, abs(cv - ld))); }
+	}
+	c += a * mt.y * 4.0 * glowk;
+	if (dissolve > 0.0) { if (texture(detail, op.xy * 2.0 + op.z).b < dissolve * 1.1) discard; }
+	ALBEDO = finish(c, length(CAMERA_POSITION_WORLD - wp));
+}
