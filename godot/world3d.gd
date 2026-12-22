@@ -620,15 +620,13 @@ func point(at := Vector2.ZERO, dir := Vector2.ZERO, a := 0.0) -> void:
 		arrow = Node3D.new()
 		add_child(arrow)
 		for k in 2:   # a dark rim, then the gold
-			var g := 0.05 if k == 0 else 0.0
+			var sh := PackedVector2Array([Vector2(0, 0.40), Vector2(0.29, 0.06), Vector2(0.11, 0.06), Vector2(0.11, -0.32), Vector2(-0.11, -0.32), Vector2(-0.11, 0.06), Vector2(-0.29, 0.06)])
+			if k == 0: sh = Geometry2D.offset_polygon(sh, 0.05, Geometry2D.JOIN_ROUND)[0]
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			var tip := Vector3(0, 0, 0.36 + g * 1.8)
-			var back := Vector3(0, 0, -0.03 - g * 0.6)
-			for sd in [-1.0, 1.0]:
-				for v in [tip, Vector3(sd * (0.27 + g * 1.4), 0, -0.14 - g), back]:
-					st.set_normal(Vector3.UP)
-					st.add_vertex(v)
+			for v in Geometry2D.triangulate_polygon(sh):
+				st.set_normal(Vector3.UP)
+				st.add_vertex(Vector3(sh[v].x, 0, sh[v].y))
 			var mi := MeshInstance3D.new()
 			mi.mesh = st.commit()
 			var mt := StandardMaterial3D.new()

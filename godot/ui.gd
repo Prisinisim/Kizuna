@@ -1006,7 +1006,7 @@ func draw_guide() -> void:
 	aim = dir if aim == Vector2.ZERO else aim.lerp(dir, 1.0 - exp(-dt * 7.0))
 	if far > 1.7 and aim.length() > 0.05:
 		var u := aim.normalized()
-		w3.point(Vector2(me.x, me.z) + u * (1.0 + 0.6 * maxf(0.0, -u.y) + 0.07 * sin(clock * 5.0)), u, A)
+		w3.point(Vector2(me.x, me.z) + u * (1.15 + 0.6 * maxf(0.0, -u.y) + 0.07 * sin(clock * 5.0)), u, A)
 	var top_ := on_ground(end.x + 0.5, end.y + 0.5, 1.7 if game.npc_at(end.x, end.y) != null else 1.0)
 	if Rect2(16, top + 80, W - 32, H - top - 120).has_point(top_) and far > 1.2:
 		disc("gold", "down", top_ + Vector2(0, -16 - 4.0 * absf(sin(clock * 3.2))), 13)
