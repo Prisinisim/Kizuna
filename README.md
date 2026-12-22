@@ -32,7 +32,7 @@ The earlier pixel-art version is kept on the `pixel-version` branch.
 1. Install Godot 4.3 (standard version) and its export templates.
 2. In Godot, choose Import and pick `godot/project.godot`.
 3. Press F5 to play.
-4. To make a new browser build, export the game file to `index.pck` in the top folder: `godot --headless --path godot --export-pack Web ../index.pck`. The page itself, `index.html`, is our own loading screen, so don't export over it.
+4. To make a new browser build, export the game file to `index.pck` in the top folder: `godot --headless --path godot --export-pack Web ../index.pck`. Then run `python3 tools/page.py`, which rebuilds `index.html` with the new file's size. `index.html` is our own loading screen (made from `tools/handcrafted/page.html`), so don't export over it.
 
 The game data in `godot/data.gd` is made by the scripts in `tools/` (`tools/data.py`, `tools/maps.py`, `tools/build.py`). The sculpted characters, spirits, towns and painted buttons are made by the scripts in `tools/handcrafted/`.
 

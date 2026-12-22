@@ -1,25 +1,22 @@
 # Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
 # Sparks, flames, drops, petals and smoke: one cheap batch of little pictures that always face you.
 class_name Fx
-extends MultiMeshInstance3D
+extends MeshInstance3D
 
 enum { GLOW, FLAME, DROP, PETAL, STONE, STAR, SWIRL, PUFF, SLASH, HALO, HEART }
 var ps: Array = []
 var most := 160
+var corner := PackedVector2Array()
+var order := PackedInt32Array()
 
 
 func setup(n := 160) -> Fx:
 	most = n
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.use_custom_data = true
-	var q := QuadMesh.new()
-	q.size = Vector2(1, 1)
-	mm.mesh = q
-	mm.instance_count = n
-	mm.visible_instance_count = 0
-	multimesh = mm
+	mesh = ArrayMesh.new()
+	mesh.custom_aabb = AABB(Vector3(-60, -20, -60), Vector3(120, 60, 140))
+	for i in n:
+		corner.append_array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+		order.append_array([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3])
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/fx.gdshader")
 	m.render_priority = 4
@@ -39,11 +36,15 @@ func add(o: Dictionary) -> void:
 
 func clear() -> void:
 	ps.clear()
-	multimesh.visible_instance_count = 0
+	mesh.clear_surfaces()
 
 
 func animate(dt: float) -> void:
 	var n := 0
+	var at := PackedVector3Array()
+	var tint := PackedColorArray()
+	var size := PackedVector2Array()
+	var kind := PackedFloat32Array()
 	var keep: Array = []
 	for o in ps:
 		o.t += dt
@@ -64,12 +65,26 @@ func animate(dt: float) -> void:
 		var s: float = lerpf(o.s, o.get("s1", o.s), u)
 		var fade: float = minf(1.0, o.t / minf(0.12, o.life * 0.3)) * minf(1.0, (1.0 - u) / o.get("out", 0.35))
 		var c: Color = o.c
-		multimesh.set_instance_transform(n, Transform3D(Basis().scaled(Vector3.ONE * maxf(s, 0.001)), o.p))
-		multimesh.set_instance_color(n, Color(c.r, c.g, c.b, c.a * fade))
-		multimesh.set_instance_custom_data(n, Color(o.get("k", 0), o.get("a", 0.0), o.rot, o.get("str", 1.0)))
+		var sz := Vector2(maxf(s, 0.001), 0.0)
+		var tc := Color(c.r, c.g, c.b, c.a * fade)
+		for i in 4:
+			at.append(o.p)
+			size.append(sz)
+			tint.append(tc)
+			kind.append(o.get("k", 0)); kind.append(o.get("a", 0.0)); kind.append(o.rot); kind.append(o.get("str", 1.0))
 		n += 1
 	ps = keep
-	multimesh.visible_instance_count = n
+	mesh.clear_surfaces()
+	if n == 0: return
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = at
+	arr[Mesh.ARRAY_COLOR] = tint
+	arr[Mesh.ARRAY_TEX_UV] = corner.slice(0, n * 4)
+	arr[Mesh.ARRAY_TEX_UV2] = size
+	arr[Mesh.ARRAY_CUSTOM0] = kind
+	arr[Mesh.ARRAY_INDEX] = order.slice(0, n * 6)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 
 
 # ------------------------------------------------------------------ ready-made effects

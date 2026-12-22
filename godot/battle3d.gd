@@ -200,11 +200,16 @@ func grass_ring(at: Dictionary, r: RandomNumberGenerator, gt: Color, ok: Callabl
 
 
 # ------------------------------------------------------------------ every frame
+func wanted() -> String:
+	var B = game.B
+	return "title" if B == null else ("night" if B.kind == "intro" else str(B.area).split("_")[0])
+
+
 func update_view(dt: float) -> void:
 	clock += dt
 	var B = game.B
 	var title: bool = B == null
-	var want: String = "title" if title else ("night" if B.kind == "intro" else str(B.area).split("_")[0])
+	var want := wanted()
 	if want != set_name_: build(want)
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var wide: bool = vp.x > vp.y / crop * 1.05

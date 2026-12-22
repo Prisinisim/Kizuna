@@ -1123,6 +1123,21 @@ func draw_wipe() -> void:
 		draw_rect(Rect2(Vector2(x, i * bh - 1) * S, Vector2(w, bh + 2) * S), RED if i % 2 == 0 else DARK)
 
 
+# The card that stands in while the next place is being built.
+func draw_veil() -> void:
+	var v: float = main.veil
+	if v <= 0.0: return
+	A = v
+	if game.wipe < 0.9: draw_rect(Rect2(Vector2.ZERO, Vector2(W, H) * S), Color(0.10, 0.06, 0.05, v))
+	var c := Vector2(W / 2.0, H * 0.45)
+	var name: String = main.veil_name if main.veil_name != "" else "Get ready!"
+	tx(name.capitalize() if name == name.to_upper() else name, c, 30, CREAM, 1, tf, 3.0)
+	tx("Loading...", c + Vector2(0, 34), 17, GOLD, 1, tf, 1.8)
+	if not OS.has_feature("web"):
+		for i in 8: draw_circle((c + Vector2(0, 86) + Vector2.from_angle(i * TAU / 8.0) * 20.0) * S, 4.0 * S, Color(CREAM, v * (0.2 + 0.8 * fposmod(i / 8.0 - clock, 1.0))))
+	A = 1.0
+
+
 # ------------------------------------------------------------------ every frame
 func _process(delta: float) -> void:
 	if game == null: return
@@ -1176,4 +1191,5 @@ func _draw() -> void:
 	draw_wipe()
 	if game.fade > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, Vector2(W, H) * S), Color(0.10, 0.06, 0.05, game.fade))
+	draw_veil()
 	hover_moved = false

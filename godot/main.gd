@@ -31,6 +31,15 @@ var ease_off := 1.0       # drops when the device can't keep up
 var slow := 0.0
 var count := 0
 var settle := 60          # frames to ignore after something was built
+var lite := false         # the page asked for the light setting, after a load that failed
+# The loading card, shown while the next place is built.
+var veil := 0.0
+var veil_n := 0           # frames since the card went up, 0 when there is none
+var veil_since := 0
+var veil_name := ""
+var heavy := true         # building takes long enough here to need the card
+var built_at := 0
+var drawn := 0
 
 
 func _ready() -> void:
@@ -70,9 +79,12 @@ func _ready() -> void:
 	stage.add_child(arena)
 	add_child(ui)
 	add_child(game)
+	lite = "--lite" in OS.get_cmdline_user_args()
 	ui.quality = game.picture if game.picture >= 0 else (1 if ui.touch else 2)
+	if lite: ui.quality = 0
 	apply_quality()
 	_insets()
+	_warm_up()
 	get_viewport().size_changed.connect(_insets)
 
 
@@ -120,6 +132,10 @@ func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	var win := get_viewport_rect().size
 	if win.x < 2.0 or win.y < 2.0: return
+	if drawn < 6:
+		drawn += 1
+		if drawn == 6: _page("kzReady")
+	if _veiled(dt): return
 	var want := showing
 	if game.mode == "battle" and game.B != null: want = "arena"
 	elif game.mode in ["title", "boot"]: want = "arena"
@@ -135,21 +151,101 @@ func _process(delta: float) -> void:
 	crop = 1.0
 	if showing == "arena" and game.B != null and not ui.wide and ui.bars.get("bsheet", 0.0) > 0.995:
 		crop = clampf((ui.battle_sheet().position.y + 34.0) / ui.H, 0.3, 1.0)
-	var most: float = PIXELS[ui.quality] * ease_off
+	var most: float = PIXELS[ui.quality] * ease_off * (0.6 if lite else 1.0)
 	scale3 = minf(1.0, sqrt(most / (win.x * win.y)))
 	var size := Vector2i(maxi(int(win.x * scale3), 2), maxi(int(win.y * scale3 * crop), 2))
 	if stage.size != size: stage.size = size
 	view.size = Vector2(win.x, win.y * crop)
 	if showing == "world":
 		var before = w3d.built_for
+		var t0 := Time.get_ticks_msec()
 		w3d.update_view(dt)
-		if not is_same(before, w3d.built_for): settle = 40
+		if not is_same(before, w3d.built_for): _built(t0)
 	elif showing == "arena":
 		arena.crop = crop
 		var was: String = arena.set_name_
+		var t0 := Time.get_ticks_msec()
 		arena.update_view(dt)
-		if was != arena.set_name_: settle = 40
+		if was != arena.set_name_: _built(t0)
 	_keep_up(delta)
+
+
+# ------------------------------------------------------------------ the loading card
+# True while the card is going up and nothing else may move yet. The place is built behind
+# the card and drawn a few times there, so the first slow frames are never seen.
+func _veiled(dt: float) -> bool:
+	if veil_n == 0:
+		if drawn >= 6 and heavy and _must_build():
+			veil_n = 1
+			veil = 1.0
+			veil_since = Time.get_ticks_msec()
+			veil_name = game.region if game.mode == "world" else ""
+			game.hold = true
+			_page("kzSpin", "1")
+			return true
+		return false
+	veil_n += 1
+	if veil_n < 4: return true
+	if game.hold and (veil_n < 9 or _must_build()): return false
+	if game.hold:
+		game.hold = false
+		_page("kzSpin", "0")
+	veil -= dt * 5.0
+	if veil <= 0.0:
+		veil = 0.0
+		veil_n = 0
+	return false
+
+
+# Time from the start of a build until a few frames of it have been drawn.
+func _built(t0: int) -> void:
+	settle = 40
+	if drawn < 6: return
+	for i in 3: await get_tree().process_frame
+	built_at = Time.get_ticks_msec() - t0
+	heavy = built_at > 260
+	if "--times" in OS.get_cmdline_user_args(): print("built %s in %d ms" % [game.region if showing == "world" else arena.set_name_, built_at])
+
+
+func _must_build() -> bool:
+	if game.mode == "battle" and game.B != null: return arena.wanted() != arena.set_name_
+	if game.mode == "world" and not game.world.is_empty(): return not is_same(w3d.built_for, game.world)
+	return false
+
+
+# Draw one of everything once behind the page's own loading screen, so that it is ready later.
+func _warm_up() -> void:
+	var n := Node3D.new()
+	n.position = Vector3(0, -40, 0)
+	stage.add_child(n)
+	for f in ["mist", "room", "fx", "ground", "grass", "leaf", "model"]:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/%s.gdshader" % f)
+		for multi in 2:
+			var qm := QuadMesh.new()
+			var g: GeometryInstance3D
+			if multi == 1:
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_colors = true
+				mm.mesh = qm
+				mm.instance_count = 1
+				mm.set_instance_transform(0, Transform3D())
+				mm.set_instance_color(0, Color.WHITE)
+				g = MultiMeshInstance3D.new()
+				g.multimesh = mm
+			else:
+				g = MeshInstance3D.new()
+				g.mesh = qm
+			g.material_override = m
+			g.extra_cull_margin = 16000.0
+			n.add_child(g)
+	for i in 4: await get_tree().process_frame
+	n.queue_free()
+
+
+func _page(f: String, a := "") -> void:
+	if OS.has_feature("web"): JavaScriptBridge.eval("window.%s&&window.%s(%s)" % [f, f, a], true)
 
 
 # If frames come too slowly, draw the 3D picture a little coarser, unless you chose a setting yourself.

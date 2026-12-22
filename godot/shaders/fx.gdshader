@@ -1,13 +1,13 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled;
-// little lights and scraps in the air. COLOR is the tint; INSTANCE_CUSTOM = shape, how much it glows, turn, stretch
+// little lights and scraps in the air. COLOR is the tint; CUSTOM0 = shape, how much it glows, turn, stretch
 varying flat vec4 cu;
 varying vec4 vc;
 void vertex() {
-	cu = INSTANCE_CUSTOM; vc = COLOR;
-	float s = length(MODEL_MATRIX[0].xyz), a = cu.b, ca = cos(a), sa = sin(a);
-	vec2 q = VERTEX.xy * vec2(1.0, cu.a); q = vec2(q.x * ca - q.y * sa, q.x * sa + q.y * ca);
-	vec3 p = MODEL_MATRIX[3].xyz + (INV_VIEW_MATRIX[0].xyz * q.x + INV_VIEW_MATRIX[1].xyz * q.y) * s;
+	cu = CUSTOM0; vc = COLOR;   // VERTEX is the middle, UV the corner, UV2.x the size
+	float a = cu.b, ca = cos(a), sa = sin(a);
+	vec2 q = vec2(UV.x - 0.5, 0.5 - UV.y) * vec2(1.0, cu.a); q = vec2(q.x * ca - q.y * sa, q.x * sa + q.y * ca) * UV2.x;
+	vec3 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + INV_VIEW_MATRIX[0].xyz * q.x + INV_VIEW_MATRIX[1].xyz * q.y;
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(p, 1.0);
 }
 void fragment() {

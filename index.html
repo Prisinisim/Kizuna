@@ -1,53 +1,209 @@
 <!DOCTYPE html>
 <html lang="en">
-	<head>
-		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>Kizuna</title>
-		<style>
-html,body,#canvas{margin:0;padding:0;border:0}
-body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
-#canvas{display:block;outline:none}
-#status{position:fixed;inset:0;background:#9ccbe8 url(load.jpg) center/cover;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;transition:opacity .5s}
-#status.gone{opacity:0;pointer-events:none}
-#status img{width:min(78vw,56vh,460px);margin-top:max(7vh,env(safe-area-inset-top))}
-#bar{position:absolute;bottom:max(7vh,env(safe-area-inset-bottom));width:min(74vw,420px);height:22px;border-radius:13px;background:#fff6e2;border:3px solid #5d3a20;box-shadow:0 4px 0 #5d3a2055;overflow:hidden}
-#bar i{display:block;height:100%;width:4%;border-radius:10px;background:linear-gradient(#ff8f4a,#e8452c);transition:width .25s}
-#note{display:none;position:absolute;bottom:14vh;margin:0 24px;padding:14px 18px;border-radius:16px;background:#fff6e2;border:3px solid #5d3a20;font:600 16px/1.4 system-ui,sans-serif;text-align:center}
-</style>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+<title>Kizuna</title>
+<meta name="description" content="Kizuna: Spirit Samurai, a handcrafted spirit samurai RPG by Prisinisim.">
+<meta name="theme-color" content="#1b1720">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png">
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png">
-<meta name="theme-color" content="#1b1720"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="description" content="Kizuna: Spirit Samurai, a handcrafted spirit samurai RPG by Prisinisim."><script>(function(){var v=Date.parse(document.lastModified)||Date.now();var f=window.fetch;window.fetch=function(u,o){if(typeof u==='string'&&u.slice(-9)==='index.pck'){u=u+'?v='+v;}return f.call(this,u,o);};})();</script><script>(function(){try{if(navigator.audioSession){navigator.audioSession.type='playback';}}catch(e){}var cs=[];var A=window.AudioContext||window.webkitAudioContext;if(A){var W=function(o){var c=o===undefined?new A():new A(o);cs.push(c);return c;};W.prototype=A.prototype;window.AudioContext=W;if(window.webkitAudioContext){window.webkitAudioContext=W;}}function wav(){var n=800,b=new ArrayBuffer(44+n),d=new DataView(b);var s=function(o,t){for(var i=0;i<t.length;i++){d.setUint8(o+i,t.charCodeAt(i));}};s(0,'RIFF');d.setUint32(4,36+n,true);s(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,8000,true);d.setUint32(28,8000,true);d.setUint16(32,1,true);d.setUint16(34,8,true);s(36,'data');d.setUint32(40,n,true);for(var i=0;i<n;i++){d.setUint8(44+i,128);}return URL.createObjectURL(new Blob([b],{type:'audio/wav'}));}var el=null;function un(){try{if(!el){el=document.createElement('audio');el.setAttribute('playsinline','');el.loop=true;el.src=wav();}if(el.paused){var p=el.play();if(p&&p.catch){p.catch(function(){});}}}catch(e){}for(var i=0;i<cs.length;i++){try{if(cs[i].state!=='running'){cs[i].resume();}}catch(e){}}}['touchend','click','keydown','pointerup'].forEach(function(t){document.addEventListener(t,un,true);});var away=false;function hush(){away=true;for(var i=0;i<cs.length;i++){try{cs[i].suspend();}catch(e){}}try{if(el){el.pause();}}catch(e){}}function back(){if(document.hidden){return;}away=false;un();}document.addEventListener('visibilitychange',function(){if(document.hidden){hush();}else{back();}});window.addEventListener('pagehide',hush);window.addEventListener('blur',function(){if(document.hidden){hush();}});window.addEventListener('pageshow',back);window.addEventListener('focus',back);})();</script></head>
-	<body>
-		<canvas id="canvas">
-			Your browser does not support the canvas tag.
-		</canvas>
-
-		<noscript>
-			Your browser does not support JavaScript.
-		</noscript>
-
-		<div id="status"><img src="logo.webp" alt="Kizuna"><div id="bar"><i></i></div><div id="note"></div></div>
-		<script src="index.js"></script>
-		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":16468880,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
-const GODOT_THREADS_ENABLED = false;
-const engine = new Engine(GODOT_CONFIG);
-
+<style>
+html,body,#canvas{margin:0;padding:0;border:0}
+body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;font:700 17px/1.4 ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif}
+#canvas{display:block;outline:none}
+#status{position:fixed;inset:0;background:#9ccbe8 url(load.jpg) center/cover;display:flex;flex-direction:column;align-items:center;justify-content:space-between;transition:opacity .5s}
+#status.gone{opacity:0;pointer-events:none}
+#status>img{width:min(78vw,40vh,460px);margin-top:max(7vh,env(safe-area-inset-top))}
+#box{box-sizing:border-box;width:min(88vw,440px);margin-bottom:max(5vh,calc(env(safe-area-inset-bottom) + 10px));padding:16px 20px 18px;border-radius:22px;background:#fff6e2;border:3px solid #5d3a20;box-shadow:0 5px 0 #5d3a2077;text-align:center}
+#say{display:flex;justify-content:space-between;gap:12px;text-align:left}
+#bar{position:relative;height:20px;margin:26px 0 0;border-radius:12px;background:#e9d6b4;border:3px solid #5d3a20}
+#clip{position:absolute;inset:0;border-radius:9px;overflow:hidden}
+#fill{position:absolute;inset:0;transform:translateX(-96%);transition:transform .25s;background:linear-gradient(#ff8f4a,#e8452c);border-radius:9px;overflow:hidden}
+#fill::after{content:"";position:absolute;inset:0 -56px 0 0;background:repeating-linear-gradient(115deg,#fff0 0 14px,#fff6 14px 28px);opacity:0}
+#run{position:absolute;inset:0;transform:translateX(4%);transition:transform .25s;pointer-events:none}
+#run img{position:absolute;left:-21px;bottom:1px;width:42px;height:42px;border-radius:50%;border:3px solid #5d3a20;box-sizing:border-box}
+.busy #fill::after{opacity:1;animation:slide .9s linear infinite}
+.busy #run img{animation:hop .7s ease-in-out infinite alternate}
+@keyframes slide{from{transform:translateX(-31px)}to{transform:translateX(0)}}
+@keyframes hop{from{transform:translateY(0)}to{transform:translateY(-9px)}}
+#hint{margin:12px 0 0;font-weight:500;font-size:15px}
+#hint:empty{display:none}
+#again{display:none;margin:14px auto 0;padding:12px 26px;font:inherit;font-size:18px;color:#fff8ea;background:#e0452f;border:3px solid #5d3a20;border-radius:16px;box-shadow:0 4px 0 #5d3a20;touch-action:manipulation}
+#code{margin:10px 0 0;font:500 12px/1.4 ui-monospace,monospace;color:#8a6845;overflow-wrap:anywhere}
+#code:empty{display:none}
+.stuck #bar{display:none}
+.stuck #say{justify-content:center;text-align:center}
+.stuck #pct{display:none}
+.stuck #again,.slow #again{display:block}
+#spin{display:none;position:fixed;left:50%;top:58%;width:46px;height:46px;margin-left:-23px;pointer-events:none}
+#spin i{display:block;width:100%;height:100%;box-sizing:border-box;border-radius:50%;border:6px solid #fff8ea44;border-top-color:#ffd06a;animation:turn .8s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+</style>
+<script>(function(){try{if(navigator.audioSession){navigator.audioSession.type='playback';}}catch(e){}var cs=[];var A=window.AudioContext||window.webkitAudioContext;if(A){var W=function(o){var c=o===undefined?new A():new A(o);cs.push(c);return c;};W.prototype=A.prototype;window.AudioContext=W;if(window.webkitAudioContext){window.webkitAudioContext=W;}}function wav(){var n=800,b=new ArrayBuffer(44+n),d=new DataView(b);var s=function(o,t){for(var i=0;i<t.length;i++){d.setUint8(o+i,t.charCodeAt(i));}};s(0,'RIFF');d.setUint32(4,36+n,true);s(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,8000,true);d.setUint32(28,8000,true);d.setUint16(32,1,true);d.setUint16(34,8,true);s(36,'data');d.setUint32(40,n,true);for(var i=0;i<n;i++){d.setUint8(44+i,128);}return URL.createObjectURL(new Blob([b],{type:'audio/wav'}));}var el=null;function un(){try{if(!el){el=document.createElement('audio');el.setAttribute('playsinline','');el.loop=true;el.src=wav();}if(el.paused){var p=el.play();if(p&&p.catch){p.catch(function(){});}}}catch(e){}for(var i=0;i<cs.length;i++){try{if(cs[i].state!=='running'){cs[i].resume();}}catch(e){}}}['touchend','click','keydown','pointerup'].forEach(function(t){document.addEventListener(t,un,true);});var away=false;function hush(){away=true;for(var i=0;i<cs.length;i++){try{cs[i].suspend();}catch(e){}}try{if(el){el.pause();}}catch(e){}}function back(){if(document.hidden){return;}away=false;un();}document.addEventListener('visibilitychange',function(){if(document.hidden){hush();}else{back();}});window.addEventListener('pagehide',hush);window.addEventListener('blur',function(){if(document.hidden){hush();}});window.addEventListener('pageshow',back);window.addEventListener('focus',back);})();</script>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="spin"><i></i></div>
+<div id="status">
+	<img src="logo.webp" alt="Kizuna">
+	<div id="box">
+		<div id="say" role="status"><span id="what">Loading the game</span><span id="pct">0%</span></div>
+		<div id="bar"><div id="clip"><div id="fill"></div></div><div id="run"><img src="index.icon.png" alt=""></div></div>
+		<p id="hint"></p>
+		<button id="again" type="button">Try again</button>
+		<p id="code"></p>
+	</div>
+</div>
+<noscript>Kizuna needs JavaScript to run.</noscript>
+<script>
+// Loading screen. Counts real bytes, picks a dropped download up where it stopped,
+// keeps moving while the engine starts, and says what went wrong if it can't.
 (function () {
-	const st = document.getElementById('status'), bar = document.getElementById('bar'), fill = bar.firstChild, note = document.getElementById('note');
-	function fail(err) {
-		console.error(err);
-		bar.style.display = 'none';
-		note.style.display = 'block';
-		note.textContent = err && err.message ? err.message : String(err || 'Something went wrong while loading.');
-	}
-	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
-	if (missing.length) { fail('This browser can\'t run the game. It is missing: ' + missing.join(', ')); return; }
-	engine.startGame({ onProgress: function (now, all) { if (now > 0 && all > 0) fill.style.width = Math.max(4, now / all * 100) + '%'; } })
-		.then(function () { st.classList.add('gone'); setTimeout(function () { st.remove(); }, 700); }, fail);
-}());
-		</script>
-	</body>
-</html>
+	const SIZE = { 'index.wasm': 35376909, 'index.pck': 16473056 }, VERSION = '982af05a24', ALL = SIZE['index.wasm'] + SIZE['index.pck'];
+	const el = function (id) { return document.getElementById(id); }, box = el('box'), st = el('status');
+	const got = { 'index.wasm': 0, 'index.pck': 0 }, plain = window.fetch.bind(window);
+	let step = 'download', over = false, shown = 0, moved = Date.now(), began = Date.now(), problem = '';
 
+	// Some pages that hold the game shut service workers off in a way that stops the engine. It doesn't need them.
+	try { if ('serviceWorker' in navigator && !navigator.serviceWorker.getRegistration) throw 0; } catch (e) { try { delete Navigator.prototype.serviceWorker; } catch (x) { /* leave it */ } }
+
+	// If the last try died while starting (a phone can close a page that is short of memory), start lighter.
+	let died = 0;
+	const mark = function (v) { try { if (v) sessionStorage.setItem('kz_start', v); else sessionStorage.removeItem('kz_start'); } catch (e) { /* no storage here */ } };
+	try { died = +sessionStorage.getItem('kz_start') || 0; } catch (e) { /* no storage here */ }
+
+	function code(why) {
+		const ua = navigator.userAgent, m = /OS (\d+[_.]\d+)/.exec(ua) || /(?:Version|Chrome|Firefox)\/([\d.]+)/.exec(ua);
+		el('code').textContent = [step, Math.floor((got['index.wasm'] + got['index.pck']) / ALL * 100) + '%', (/iPhone|iPad|Android|Mac|Windows|Linux/.exec(ua) || ['?'])[0] + ' ' + (m ? m[1].replace('_', '.') : ''), String(why || '').slice(0, 140)].join(' · ');
+	}
+	function stop(title, text, why) {
+		if (over) return;
+		over = true;
+		st.classList.remove('gone');
+		st.style.display = '';
+		el('spin').style.display = 'none';
+		box.className = 'stuck';
+		el('what').textContent = title;
+		el('hint').textContent = text;
+		code(why);
+		if (step !== 'start') mark(0);
+	}
+	el('again').addEventListener('click', function () { location.reload(); });
+
+	function draw() {
+		const p = Math.min(1, (got['index.wasm'] + got['index.pck']) / ALL);
+		if (p < shown) return;
+		shown = p;
+		el('fill').style.transform = 'translateX(' + (Math.max(0.04, p) * 100 - 100) + '%)';
+		el('run').style.transform = 'translateX(' + Math.max(4, p * 100) + '%)';
+		el('pct').textContent = Math.floor(p * 100) + '%';
+		if (p >= 1 && step === 'download') {
+			step = 'start';
+			began = Date.now();
+			box.className = 'busy';
+			el('what').textContent = 'Starting the game';
+			el('pct').textContent = '';
+			el('hint').textContent = 'Almost there. This part can take a few seconds.';
+			mark(died + 1);
+		}
+	}
+
+	// One file as a stream. If the connection drops or goes quiet, it asks again and skips what it already has.
+	function file(name) {
+		let sent = 0, tries = 0;
+		async function pull(c) {
+			for (;;) {
+				const ctl = new AbortController();
+				let quiet = 0, skip = sent;
+				const alive = function () { clearTimeout(quiet); quiet = setTimeout(function () { ctl.abort(); }, 25000); };
+				try {
+					alive();
+					const r = await plain(name + '?v=' + (name === 'index.pck' ? VERSION : '4.3'), { signal: ctl.signal });
+					if (!r.ok) throw new Error(name + ' answered ' + r.status);
+					const rd = r.body.getReader();
+					for (;;) {
+						const x = await rd.read();
+						alive();
+						if (x.done) break;
+						let b = x.value;
+						if (skip >= b.length) { skip -= b.length; continue; }
+						if (skip) { b = b.subarray(skip); skip = 0; }
+						c.enqueue(b);
+						sent += b.length;
+						got[name] = sent;
+						moved = Date.now();
+						tries = 0;
+						if (box.classList.contains('slow')) { box.classList.remove('slow'); el('hint').textContent = ''; }
+						draw();
+					}
+					clearTimeout(quiet);
+					if (sent < SIZE[name]) throw new Error(name + ' ended early');
+					c.close();
+					return;
+				} catch (e) {
+					clearTimeout(quiet);
+					problem = String(e && e.message || e);
+					if (++tries > 4) { stop('The download stopped', 'Check your connection, then try again.', problem); c.error(e); return; }
+					await new Promise(function (f) { setTimeout(f, 700 * tries); });
+				}
+			}
+		}
+		return new Response(new ReadableStream({ start: function (c) { pull(c); } }), { status: 200, headers: { 'content-type': name === 'index.wasm' ? 'application/wasm' : 'application/octet-stream' } });
+	}
+	window.fetch = function (u, o) {
+		const n = typeof u === 'string' ? u.split('?')[0].split('/').pop() : '';
+		return SIZE[n] ? Promise.resolve(file(n)) : plain(u, o);
+	};
+
+	const watch = setInterval(function () {
+		if (over) { clearInterval(watch); return; }
+		const now = Date.now();
+		if (step === 'download' && now - moved > 12000) {
+			box.classList.add('slow');
+			el('hint').textContent = navigator.onLine === false ? 'You seem to be offline. It carries on when you are back.' : 'The connection is slow. Still trying.';
+		}
+		if (step === 'start' && now - began > 45000) {
+			box.classList.add('slow');
+			el('hint').textContent = 'This is taking longer than it should. You can wait, or try again.';
+			code(problem);
+		}
+	}, 1000);
+
+	// Called by the game once its first pictures are up, and around each place it builds.
+	window.kzReady = function () {
+		if (over) return;
+		step = 'play';
+		clearInterval(watch);
+		setTimeout(function () { mark(0); }, 8000);
+		st.classList.add('gone');
+		setTimeout(function () { if (!over) st.style.display = 'none'; }, 700);
+	};
+	window.kzSpin = function (on) { el('spin').style.display = on ? 'block' : 'none'; };
+	el('canvas').addEventListener('webglcontextlost', function () {
+		stop('The picture stopped', 'Your device ran short of graphics memory. Your last save is safe.', 'graphics lost');
+		mark(1);
+	});
+	window.kzFail = function (e) {
+		const why = e && e.message ? e.message : String(e || 'unknown');
+		stop('The game couldn\'t start', 'Try again. If it happens twice, send Prisinisim the small text below.', why);
+	};
+	window.addEventListener('error', function (e) { problem = e.message || problem; });
+	window.addEventListener('unhandledrejection', function (e) { problem = String(e.reason && e.reason.message || e.reason || problem); });
+	window.kzArgs = died >= 1 ? ['--', '--lite'] : [];
+	if (died >= 1) el('hint').textContent = 'It closed while starting last time, so this try uses lighter graphics.';
+}());
+</script>
+<script src="index.js"></script>
+<script>
+(function () {
+	if (typeof Engine === 'undefined') { window.kzFail('index.js did not load'); return; }
+	const missing = Engine.getMissingFeatures({ threads: false });
+	if (missing.length) { window.kzFail('This browser is missing ' + missing.join(', ')); return; }
+	const engine = new Engine({ args: window.kzArgs, canvasResizePolicy: 2, executable: 'index', experimentalVK: false, fileSizes: { 'index.pck': 16473056, 'index.wasm': 35376909 }, focusCanvas: true, gdextensionLibs: [] });
+	engine.startGame().then(function () { setTimeout(window.kzReady, 15000); }, window.kzFail);
+}());
+</script>
+</body>
+</html>

@@ -5,6 +5,8 @@ extends Node
 
 signal tick
 
+var hold := false         # the clock waits while a new place is being built
+
 const Data = preload("res://data.gd")
 const SAVE_PATH := "user://kizuna_save2.json"
 const SETTINGS_PATH := "user://kizuna_settings.json"
@@ -89,6 +91,7 @@ func set_held(b: String, on: bool) -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if hold: return
 	frame += 1
 	pressed = queued
 	queued = {}
