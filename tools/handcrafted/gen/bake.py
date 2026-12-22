@@ -2,7 +2,7 @@
 import json, sys, os, struct, numpy as np, skia
 from PIL import Image, ImageFilter
 from multiprocessing import Pool
-H=os.path.dirname(os.path.abspath(__file__)); RAW=H+'/../raw/'; OUT=H+'/../proj/world/'; os.makedirs(OUT,exist_ok=True)
+H=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,H); import roads; RAW=H+'/../raw/'; OUT=H+'/../proj/world/'; os.makedirs(OUT,exist_ok=True)
 D=json.load(open(H+'/../data.json')); T=D['tiles']; PAD=8; PX=12; SUN=np.array([-.50,.70,.52]); SUN/=np.linalg.norm(SUN)
 TH=dict( # tree mix (name, weight, tints), bush tints, roof style, noren
  komori=dict(t=[('cherry',.34,[(1,.74,.84),(1,.84,.92),(.96,.82,1)]),('tree',.56,[(.34,.62,.16),(.42,.68,.18),(.28,.54,.17)]),('pine',.10,[(.20,.46,.17)])]),
@@ -22,6 +22,7 @@ def load(n):
     return _m[n]
 def area(a):
     A=D['areas'][a]; w,h=A['w'],A['h']; M=[[T[i] for i in r] for r in A['map']]; base='komori' if a=='komori' else a; th=TH[base]; g=np.random.default_rng(sum(map(ord,a))); tt=lambda x,y: M[y][x] if 0<=x<w and 0<=y<h else 'tree'
+    L=roads.lines(a) if a in roads.R else []; road=lambda x,y: roads.near(L,x,y) if L else -9.; gates=roads.R.get(a,{}).get('gates',[])
     I=[]; put=lambda n,x,z,yaw=0.,s=1.,t=(1,1,1),sh=True: I.append((n,round(float(x),3),round(float(z),3),round(float(yaw),1),round(float(s),3),*[round(float(c),3) for c in t],sh))
     W={'water','deepwater','stones'}; solid={'tree'}
     # trees: spread evenly over the forest cells, small ones at the edges, bushes to close the gaps
@@ -34,11 +35,17 @@ def area(a):
             dx=sum((tt(x+i,y+j)=='tree')*i for i in(-1,1) for j in(-1,0,1)); dy=sum((tt(x+i,y+j)=='tree')*j for j in(-1,1) for i in(-1,0,1)); px=x+.5+np.clip(dx,-1,1)*.18+g.uniform(-.14,.14); py=y+.5+np.clip(dy,-1,1)*.18+g.uniform(-.14,.14)
         alone=sum(tt(x+i,y+j)=='tree' for i in(-1,0,1) for j in(-1,0,1))==1; r=.95 if e else 1.32
         if len(P) and (((P[:,0]-px)**2+(P[:,1]-py)**2)<((P[:,2]+r)/2)**2).any(): continue
-        P=np.vstack([P,[px,py,r]]); i=g.choice(len(names),p=wt); n=names[i]; tn=th['t'][i][2]; t=np.array(tn[g.integers(len(tn))])*g.uniform(.88,1.10); s=g.uniform(.66,.84) if e else g.uniform(.95,1.22)
+        if road(px,py)>-.62 or any((px-u)**2+(py-v)**2<.8 for u,v in gates): continue   # roads stay open, also past the edge of the map
+        low=max(road(px,py-k) for k in(.7,1.1,1.5))>-.15   # a tall tree here would hide the road behind it
+        P=np.vstack([P,[px,py,r]])
+        if low: put('bush'+str(g.integers(1,4)),px,py,g.uniform(0,360),g.uniform(.95,1.25),np.array((.32,.62,.17))*g.uniform(.85,1.1)); continue
+        i=g.choice(len(names),p=wt); n=names[i]; tn=th['t'][i][2]; t=np.array(tn[g.integers(len(tn))])*g.uniform(.88,1.10); s=g.uniform(.66,.84) if e else g.uniform(.95,1.22)
         if alone: s=1.0
         if n=='bamboo': s*=1.05
         put(n+str(g.integers(1,3)),px,py,g.uniform(0,360),s,t)
+    for u,v in gates: put('toro',u,v,0,.95)
     for x,y in edge:
+        if road(x+.5,y+.5)>-.5: continue
         if not len(P) or (((P[:,0]-x-.5)**2+(P[:,1]-y-.5)**2)>.42**2).all(): put('bush'+str(g.integers(1,4)),x+.5+g.uniform(-.1,.1),y+.5+g.uniform(-.1,.1),g.uniform(0,360),g.uniform(.95,1.25),np.array((.32,.62,.17))*g.uniform(.85,1.1))
     # built things
     for i,hs in enumerate(A['houses']):
@@ -82,7 +89,15 @@ def area(a):
         X,Y=min(max(x,0),w-1),min(max(y,0),h-1)
         if (X,Y)!=(x,y): return 'path' if M[Y][X]=='path' and (X==x or Y==y) else 'tree'
         return M[y][x]
-    path=blur(mask(cellset({'path','door'})),.22)
+    def draw(c,p):
+        p.setStyle(skia.Paint.kStroke_Style); p.setStrokeCap(skia.Paint.kRound_Cap); p.setStrokeJoin(skia.Paint.kRound_Join)
+        for wd,C in L:
+            q=skia.Path(); q.moveTo(*map(float,C[0])); [q.lineTo(*map(float,k)) for k in C[1:]]; p.setStrokeWidth(wd if wd>1.25 else wd*.78); c.drawPath(q,p)
+        p.setStyle(skia.Paint.kFill_Style)
+        for y in range(h):
+            for x in range(w):
+                if M[y][x]=='door' or M[y][x]=='path' and road(x+.5,y+.5)<-.3: c.drawRect(skia.Rect.MakeXYWH(x,y,1,1),p)
+    path=blur(mask(draw),.13) if L else blur(mask(cellset({'path','door'})),.22)
     wm=mask(cellset(W)); from scipy.ndimage import distance_transform_edt as edt
     if wm.max()>0:
         b=blur(wm,.20)>.5; d=np.where(b,edt(b),-edt(~b))/PX; water=np.clip(.5+blur(np.clip(.5+d/4,0,1),.10)-.5,0,1)

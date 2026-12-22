@@ -169,6 +169,8 @@ func build_land() -> void:
 	var gt: Color = GRASS[town]
 	for k in [["grass_a", Color(0.23, 0.43, 0.16)], ["grass_b", Color(0.38, 0.58, 0.23)]]:
 		ground_mat.set_shader_parameter(k[0], Color(k[1].r * gt.r, k[1].g * gt.g, k[1].b * gt.b))
+	ground_mat.set_shader_parameter("wild", wild_map(w, h))
+	ground_mat.set_shader_parameter("wild_rect", Vector4(-1, -1, 1.0 / (w + 2), 1.0 / (h + 2)))
 	gr.material_override = ground_mat
 	gr.position = Vector3(w / 2.0, 0, h / 2.0)
 	holder.add_child(gr)
@@ -221,6 +223,15 @@ func _mist(c: Vector3) -> Node3D:
 	return n
 
 
+# where wild grass grows, one dot per square: the ground under it is dark, with a clear edge
+func wild_map(w: int, h: int) -> ImageTexture:
+	var im := Image.create(w + 2, h + 2, false, Image.FORMAT_L8)
+	for y in h:
+		for x in w:
+			if tile(x, y) == "tallgrass": im.set_pixel(x + 1, y + 1, Color.WHITE)
+	return ImageTexture.create_from_image(im)
+
+
 func build_grass(w: int, h: int, gt: Color) -> void:
 	var drift := FastNoiseLite.new()
 	drift.seed = 11
@@ -255,7 +266,10 @@ func build_grass(w: int, h: int, gt: Color) -> void:
 				var r := (hs / 3 + put.find(n)) % 4 * PI / 2
 				var v := 0.90 + 0.20 * float((hs / 11) % 10) / 10.0
 				sq[[n, key]][0].append(Transform3D(Basis(Vector3.UP, r), Vector3(x + 0.5, 0, y + 0.5)))
-				sq[[n, key]][1].append(Color(gt.r * v, gt.g * v, gt.b * v))
+				if n.begins_with("tall"):   # wild grass keeps its own colour in every land
+					sq[[n, key]][1].append(Color(v, v, v).lerp(Color(gt.r * v, gt.g * v, gt.b * v), 0.2))
+				else:
+					sq[[n, key]][1].append(Color(gt.r * v, gt.g * v, gt.b * v))
 	for k in sq:
 		var node := batch(holder, k[0], sq[k][0], sq[k][1])
 		if node: grass_nodes.append(node)
@@ -524,12 +538,13 @@ func _effects(at: Vector3, dt: float) -> void:
 func _follow(at: Vector3, dt: float, jump: bool) -> void:
 	var party: Array = game.G.get("party", [])
 	var id: String = party[0].id if party.size() > 0 and not game.world.get("no_pal", false) else ""
-	if id != pal_id:
+	var form: String = game.tales.form(party[0]) if id != "" else ""
+	if id + form != pal_id:
 		if pal: pal.queue_free()
 		pal = null
-		pal_id = id
+		pal_id = id + form
 		if id != "":
-			pal = Actor.new().setup(id, 0.80, [6, 9, 12][quality])
+			pal = Actor.new().setup(id, 0.80, [6, 9, 12][quality]).dress(form)
 			pal.gaze = GAZE
 			holder.add_child(pal)
 			jump = true
@@ -564,6 +579,7 @@ func _follow(at: Vector3, dt: float, jump: bool) -> void:
 	if mv.length() > dt * 0.55: pal.want_yaw = atan2(mv.x, mv.z)
 	elif me.moving < 0.05: pal.want_yaw = lerp_angle(pal.want_yaw, me.want_yaw, 1.0 - exp(-dt * 2.0))
 	pal.animate(dt)
+	fx.tale(pal)
 
 
 func _camera(at: Vector3, dt: float) -> void:
@@ -595,6 +611,43 @@ func _camera(at: Vector3, dt: float) -> void:
 
 
 # Which cell a point of the picture is over.
+# The gold arrow lying on the ground by your feet. Called with nothing it hides.
+var arrow: Node3D
+
+func point(at := Vector2.ZERO, dir := Vector2.ZERO, a := 0.0) -> void:
+	if arrow == null:
+		if a <= 0.0: return
+		arrow = Node3D.new()
+		add_child(arrow)
+		for k in 2:   # a dark rim, then the gold
+			var g := 0.05 if k == 0 else 0.0
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var tip := Vector3(0, 0, 0.36 + g * 1.8)
+			var back := Vector3(0, 0, -0.03 - g * 0.6)
+			for sd in [-1.0, 1.0]:
+				for v in [tip, Vector3(sd * (0.27 + g * 1.4), 0, -0.14 - g), back]:
+					st.set_normal(Vector3.UP)
+					st.add_vertex(v)
+			var mi := MeshInstance3D.new()
+			mi.mesh = st.commit()
+			var mt := StandardMaterial3D.new()
+			mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mt.render_priority = 5 + k
+			mi.material_override = mt
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.position.y = 0.09 + 0.015 * k
+			arrow.add_child(mi)
+	arrow.visible = a > 0.02
+	if not arrow.visible: return
+	arrow.position = Vector3(at.x, 0, at.y)
+	arrow.rotation.y = atan2(dir.x, dir.y)
+	arrow.get_child(0).material_override.albedo_color = Color(0.36, 0.19, 0.08, 0.8 * a)
+	arrow.get_child(1).material_override.albedo_color = Color(1.0, 0.80, 0.27, a)
+
+
 func screen_cell(p: Vector2) -> Vector2i:
 	var o := cam.project_ray_origin(p)
 	var d := cam.project_ray_normal(p)

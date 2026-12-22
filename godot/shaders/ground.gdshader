@@ -11,6 +11,10 @@ uniform vec3 sand = vec3(0.95, 0.87, 0.66);
 uniform vec3 sea_a = vec3(0.36, 0.84, 0.82);
 uniform vec3 sea_b = vec3(0.06, 0.42, 0.68);
 uniform vec4 farc = vec4(0.0);   // what far ground fades into (a = how much)
+uniform sampler2D wild : filter_linear, repeat_disable;
+uniform vec4 wild_rect = vec4(0.0);
+uniform vec3 wild_a = vec3(0.07, 0.27, 0.25);
+uniform vec3 wild_b = vec3(0.12, 0.38, 0.33);
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
@@ -19,6 +23,9 @@ void fragment() {
 	float sh = clamp(m.b * 1.7, 0.0, 1.0), sun = 1.0 - sh * lamp_col.a; vec3 V = normalize(CAMERA_POSITION_WORLD - wp);
 	// grass
 	float g = n1.r * 0.6 + n2.r * 0.4; vec3 a = mix(s2l(grass_a), s2l(grass_b), smoothstep(0.25, 0.8, g)); a *= 0.80 + 0.40 * n3.g;
+	// wild grass country: dark, blue-green ground with a pale worn rim
+	float wl = texture(wild, (p - wild_rect.xy) * wild_rect.zw).r + (n2.r - 0.5) * 0.20 + (n3.g - 0.5) * 0.14;
+	a = mix(a, a * 0.62, smoothstep(0.14, 0.40, wl)); a = mix(a, mix(s2l(wild_a), s2l(wild_b), g) * (0.8 + 0.4 * n3.g), smoothstep(0.42, 0.52, wl));
 	// road, its edge broken up by the grass
 	float pe = m.r + (n2.r - 0.5) * 0.34 + (n3.g - 0.5) * 0.30, pw = smoothstep(0.44, 0.54, pe);
 	vec3 d = mix(s2l(dirt_a), s2l(dirt_b), smoothstep(0.2, 0.85, n2.g * 0.5 + n1.r * 0.5)) * (0.92 + 0.16 * n3.g); d = mix(d, vec3(0.66, 0.57, 0.44) * (0.8 + 0.4 * n3.b), step(0.34, n3.b) * 0.30 * smoothstep(0.5, 0.75, pe));

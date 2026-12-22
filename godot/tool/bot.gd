@@ -154,6 +154,13 @@ func step() -> void:
 	if not g.menus.is_empty():
 		await menu(g.menus[-1])
 		return
+	if g.tale_card != null:
+		if g.frame - g.tale_card.born < 40: await fr(4); return
+		log_("TALE %s: %s, %s (Lv %d) %s" % [g.tale_card.s.id, g.tale_card.big, g.tale_card.verse, g.tale_card.s.lv, str(g.tale_card.s.tale.c)])
+		await once("tale_%s_%d" % [g.tale_card.s.id, g.tale_card.s.tale.ch])
+		if style == "keys": await key("a")
+		else: await press(ui.get_viewport_rect().size * 0.5)
+		return
 	if g.tb != null:
 		if "fight any more" in str(g.tb) and g.frame - cool > 900:
 			cool = g.frame
@@ -204,6 +211,10 @@ func menu(mm: Dictionary) -> void:
 	await fr(4)
 	if g.menus.is_empty() or g.menus[-1] != mm: return
 	var want := 0
+	if mm.kind in ["map", "book"]:   # looked at, then closed
+		await once("menu_" + mm.kind)
+		if style == "keys" or not await press_hot("close"): await key("b")
+		return
 	if mm.title.begins_with("Who fights"):
 		want = -1
 		for i in g.B.party.size():
@@ -360,7 +371,7 @@ func wander() -> void:
 	var hit_ := false
 	for i in range(p.size() - 1, -1, -1):
 		var px: Vector2 = m.from_stage(m.w3d.ground_screen(p[i]))
-		if px.x < 30 or px.y < 30 or px.x > win.x - 30 or px.y > win.y - 60: continue
+		if px.x < 30 or px.y < 120.0 * ui.S or px.x > win.x - 30 or px.y > win.y - 60: continue
 		if not ui.hot_at(px / ui.S).is_empty(): continue
 		if style == "touch" and px.y > win.y * 0.45 and px.x < win.x * 0.5 and i > 0: continue   # the stick lives there
 		if m.w3d.screen_cell(m.to_stage(px)) != p[i]: continue

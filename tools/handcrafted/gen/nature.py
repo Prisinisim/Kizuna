@@ -136,9 +136,17 @@ def grass(name,seed,n=110,h=(.10,.24),w=.030,tuft=.6,tall=False):
     a=g.uniform(0,6.283,n); f=g.uniform(-.9,.9,n); X=np.stack([np.cos(f),0*f,np.sin(f)],1); L=np.stack([np.cos(a),0*a,np.sin(a)],1)*(H*g.uniform(.15,.55,n))[:,None]; B=np.c_[p[:,0],np.zeros(n),p[:,1]]; W=w*g.uniform(.7,1.3,n)[:,None]*(1.5 if tall else 1)
     up=A(0,1,0); V=np.stack([B-X*W*.5,B+X*W*.5,B+L*.32+up*(H*.55)[:,None]+X*W*.42,B+L*.32+up*(H*.55)[:,None]-X*W*.42,B+L+up*(H*(.96))[:,None]],1); i=np.arange(n)[:,None]*5; F=np.concatenate([i+[0,1,2],i+[0,2,3],i+[3,2,4]]); tv=g.uniform(.86,1.14,(n,1)); hue=g.uniform(0,1,(n,1))
     c0=srgb('#4e8f2c'); c1=srgb('#79bf3c'); c2=srgb('#b4e060'); 
-    if tall: c0,c1,c2=srgb('#2f7a30'),srgb('#4fa53a'),srgb('#a4dc58')
+    if tall: c0,c1,c2=srgb('#0f4a44'),srgb('#1f7a62'),srgb('#4fb98a')   # wild grass: deep blue-green, nothing like the lawn
     C=np.stack([np.tile(c0,(n,1)),np.tile(c0,(n,1)),np.tile(c1,(n,1)),np.tile(c1,(n,1)),np.tile(c2,(n,1))*(.85+.3*hue)],1)*tv[:,None]; wi=np.tile([0,0,.35,.35,1.],n)*(H.repeat(5)/.3)*.5; N=np.tile(A(0,1,.0),(n*5,1))+np.repeat(L,5,0)*1.2; N/=np.linalg.norm(N,axis=1,keepdims=True)
-    M.add(V.reshape(-1,3),N,F,np.c_[C.reshape(-1,3),np.ones(n*5)],9,wind=np.clip(wi,0,1)); return M
+    M.add(V.reshape(-1,3),N,F,np.c_[C.reshape(-1,3),np.ones(n*5)],9,wind=np.clip(wi,0,1))
+    if tall:   # pale plumes on thin stalks, so a wild patch reads from far away
+        for k in range(7):
+            x,z=g.uniform(-.42,.42,2); y=g.uniform(.62,.84); lx,lz=g.uniform(-.10,.10,2)
+            for q in(0.,1.571):
+                X=A(np.cos(q),0,np.sin(q)); b=A(x,0,z); t=A(x+lx,y,z+lz); m=b+(t-b)*.70
+                V=np.array([b-X*.008,b+X*.008,m+X*.008,m-X*.008]); M.add(V,np.tile(A(0,1,0),(4,1)),np.array([(0,1,2),(0,2,3)]),srgb('#4f9a78'),0,wind=np.array([0,0,.4,.4]))
+                e=m+(t-m)*.45; V=np.array([m,e+X*.042,t+up*.05,e-X*.042]); M.add(V,np.tile(A(0,1,0),(4,1)),np.array([(0,1,2),(0,2,3)]),np.array([srgb('#d8b878'),srgb('#f2dca0'),srgb('#fff6d6'),srgb('#f2dca0')]),0,wind=np.array([.4,.5,.62,.5]))
+    return M
 def flower(name,col,seed,ctr='#ffd34a',n=5):
     M=N_(name); g=np.random.default_rng(seed)
     for k in range(n):
@@ -161,7 +169,7 @@ def reed(name,seed):
     return M
 R=dict(tree1=lambda:broad('tree1','round',1,1.05,1.0),tree2=lambda:broad('tree2','round',7,.85,.88),cherry1=lambda:broad('cherry1','blossom',3,1.0,1.06,size=.56,dens=2.9,dark=.80,core=.84),cherry2=lambda:broad('cherry2','blossom',12,.85,.90,size=.52,dens=2.9,dark=.80,core=.84),maple1=lambda:broad('maple1','maple',5,1.0,1.0),maple2=lambda:broad('maple2','maple',9,.80,.86),
  pine1=lambda:pine('pine1',2),pine2=lambda:pine('pine2',6,2.1,.80),bamboo1=lambda:bamboo('bamboo1',3),bamboo2=lambda:bamboo('bamboo2',8,4,2.7),bush1=lambda:bush('bush1','round',4),bush2=lambda:bush('bush2','round',8,.36,'#ff9cc0'),bush3=lambda:bush('bush3','round',11,.36,'#ffffff'),
- grass1=lambda:grass('grass1',1),grass2=lambda:grass('grass2',2),grass3=lambda:grass('grass3',3,90),tall1=lambda:grass('tall1',4,150,(.34,.62),.040,.75,True),tall2=lambda:grass('tall2',5,150,(.34,.62),.040,.75,True),
+ grass1=lambda:grass('grass1',1),grass2=lambda:grass('grass2',2),grass3=lambda:grass('grass3',3,90),tall1=lambda:grass('tall1',4,150,(.40,.70),.046,.60,True),tall2=lambda:grass('tall2',5,150,(.40,.70),.046,.60,True),
  fl_pink=lambda:flower('fl_pink','#ff9ab8',1),fl_white=lambda:flower('fl_white','#ffffff',2),fl_blue=lambda:flower('fl_blue','#7ea6ff',3,'#fff2a0'),fl_red=lambda:flower('fl_red','#ff5a48',4),petals1=lambda:petals('petals1',1),petals2=lambda:petals('petals2',2,9),lily=lambda:lily('lily',1),reed=lambda:reed('reed',1))
 if __name__=='__main__':
     os.makedirs(HERE+'/../proj/art',exist_ok=True); leaf_sheet(HERE+'/../proj/art/leaf.png')

@@ -34,6 +34,16 @@ func add(o: Dictionary) -> void:
 	ps.append(o)
 
 
+# The little lights that drift off a spirit whose tale has taken shape.
+func tale(a: Actor, much := 1.0) -> void:
+	if a.form == "" or randf() > 0.10 * much: return
+	var p := a.position + Vector3(randf_range(-0.3, 0.3), a.tall * randf_range(0.35, 0.95), randf_range(-0.2, 0.3))
+	match a.form:
+		"wildfire": add({"p": p, "v": Vector3(randf_range(-0.1, 0.1), 0.9, 0), "life": 0.8, "s": 0.15, "s1": 0.03, "c": Color(0.45, 0.75, 1.0) if a.who in ["hinoko", "toribi"] else Color(1.0, 0.55, 0.16), "k": GLOW, "a": 0.8, "sway": 0.4})
+		"guardian": if randf() < 0.4: add({"p": p, "life": 0.7, "s": 0.05, "s1": 0.22, "c": Color(1.0, 0.86, 0.45), "k": STAR, "a": 0.8, "spin": 2.0})
+		"trickster": if randf() < 0.4: add({"p": p + Vector3(0, 0.25, 0), "v": Vector3(randf_range(-0.4, 0.4), -0.15, 0), "life": 1.6, "s": 0.12, "c": Color(0.50, 0.80, 0.28) if randf() < 0.6 else Color(0.72, 0.45, 1.0), "k": PETAL, "spin": 3.0, "sway": 0.5})
+
+
 func clear() -> void:
 	ps.clear()
 	mesh.clear_surfaces()

@@ -20,6 +20,8 @@ var sheet: Texture2D
 var logo: Texture2D
 var faces: Texture2D
 var face_at := {}
+var tfaces: Texture2D      # and as their tales have shaped them
+var tface_at := {}
 var reg := {}
 var tf: Font
 var bf: Font
@@ -35,6 +37,7 @@ var wide := false
 var touch := false
 var quality := 1
 
+var aim := Vector2.ZERO    # where the ground arrow points
 var hot := []            # what can be pressed this frame, later ones on top
 var ptr := {}            # finger or mouse -> what it is doing
 var hover := Vector2(-999, -999)
@@ -61,6 +64,8 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://art/faces.png"):
 		faces = load("res://art/faces.png")
 		face_at = JSON.parse_string(FileAccess.get_file_as_string("res://art/faces.json"))
+		tfaces = load("res://art/tfaces.webp")
+		tface_at = JSON.parse_string(FileAccess.get_file_as_string("res://art/tfaces.json"))
 	tf = load("res://font/title.ttf")
 	bf = load("res://font/body.ttf")
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -151,7 +156,12 @@ func disc(cname: String, icon: String, c: Vector2, r: float) -> void:
 	pic("i_" + icon, c, r * 1.25)
 
 
-func face(id: String, c: Vector2, d: float, dim := false) -> void:
+func face(id: String, c: Vector2, d: float, dim := false, form := "") -> void:
+	if form != "" and tface_at.has(id + "_" + form):
+		var q: Array = tface_at[id + "_" + form]
+		var e := d * S * zs
+		draw_texture_rect_region(tfaces, Rect2(P(c) - Vector2(e, e) / 2.0, Vector2(e, e)), Rect2(q[0] * 192.0, q[1] * 192.0, 192.0, 192.0), col(Color(0.55, 0.5, 0.5, 0.75) if dim else Color.WHITE))
+		return
 	if faces == null or not face_at.has(id):
 		disc("blue" if id == "player" else "red", "sword" if id == "player" else "paw", c, d * 0.44)
 		return
@@ -384,7 +394,7 @@ func background_tap(px: Vector2) -> void:
 		game.queued["a"] = true
 	elif not game.menus.is_empty():
 		var m: Dictionary = game.menus[-1]
-		if m.cancel and m.kind in ["list", "pause", "options"]: game.queued["b"] = true
+		if m.cancel and m.kind in ["list", "pause", "options", "map", "book"]: game.queued["b"] = true
 	elif world_open():
 		var c: Vector2i = game.w3d.screen_cell(main.to_stage(px))
 		if game.walk_to(c.x, c.y):
@@ -424,6 +434,7 @@ func world_open() -> bool:
 
 # ------------------------------------------------------------------ the text box
 func tb_width() -> float:
+	if wide and game.mode == "battle" and game.B != null and game.menus.is_empty() and game.card == null: return minf(battle_sheet().size.x - 16.0, 620.0)
 	return minf(W - 24.0, 620.0)
 
 
@@ -451,15 +462,28 @@ func draw_text_box() -> void:
 	if fight:
 		var b := battle_sheet()
 		if wide:
-			r = Rect2(b.position.x + (b.size.x - w) / 2.0, b.position.y + (b.size.y - low - h) / 2.0 + 4.0, w, h)
+			r = Rect2((W - w) / 2.0, H - low - h, w, h)
 		else:
-			r = Rect2(12, b.position.y + 44.0, W - 24.0, h)
+			r = Rect2(12, b.position.y + 42.0, W - 24.0, h)
 		if not game.menus.is_empty() or (game.card != null and game.mode == "battle"):
 			r.position.y = H - low - h
 	tb_rect = r
-	if not fight or not game.menus.is_empty() or game.card != null: np("panel", r)
-	elif not wide: np("panel_s", r)
-	else: np("panel_s", r)
+	if fight and not wide and game.menus.is_empty() and game.card == null:
+		var b := battle_sheet()
+		var mid := (b.position.y + 32.0 + H - low - 44.0) / 2.0
+		var big := lines_of(tb.text, 20.0, w - 44.0, bf)
+		var ty := mid - big.size() * 14.0 + 21.0
+		var n_left: int = tb.chars
+		for l in big:
+			if n_left <= 0: break
+			var lw := tw(l, 20.0, bf)
+			tx(l.substr(0, n_left), Vector2((W - lw) / 2.0, ty), 20.0, INK, 0, bf)
+			n_left -= l.length() + 1
+			ty += 28.0
+		if tb.name != "": pill("", "red", Rect2((W - tw(tb.name, 16) - 34.0) / 2.0, mid - big.size() * 14.0 - 40.0, tw(tb.name, 16) + 34.0, 30), tb.name, "", 16)
+		if tb.arrow: pic("i_down", Vector2(W / 2.0, mid + big.size() * 14.0 + 18.0 + 2.5 * sin(clock * 6.0)), 17, RED)
+		return
+	np("panel_s" if fight and game.menus.is_empty() and game.card == null else "panel", r)
 	var y := r.position.y + 31.0 + (6.0 if tb.name != "" else 0.0)
 	var left: int = tb.chars
 	for l in lines:
@@ -487,6 +511,8 @@ func draw_menus() -> void:
 	match m.kind:
 		"battle": pass
 		"title": draw_title_menu(m)
+		"map": draw_map(m)
+		"book": draw_book(m)
 		"buttons":
 			if game.card != null: draw_list(game.card, false)
 			draw_buttons(m)
@@ -559,8 +585,10 @@ func draw_list(m: Dictionary, live: bool) -> void:
 	var w := minf(W - 24.0, 440.0)
 	var head := 62.0 if not pause else 128.0
 	var total := 0.0
-	for row in m.rows: total += row_height(row) + 7.0
-	var room := H - top - low - 24.0 - (120.0 if game.tb != null and not wide else 0.0)
+	var cols: int = m.get("cols", 1)
+	for i in m.rows.size():
+		if i % cols == 0: total += row_height(m.rows[i]) + 7.0
+	var room: float = H - top - low - 24.0 - (120.0 if game.tb != null and not wide else 0.0)
 	if wide and game.tb != null:   # keep the card clear of the question under it
 		room = tb_rect.position.y - top - 28.0 - (62.0 if not live and not game.menus.is_empty() else 0.0)
 	var h := minf(head + total + 12.0, room)
@@ -580,7 +608,7 @@ func draw_list(m: Dictionary, live: bool) -> void:
 	var spare := maxf(0.0, total - 7.0 - vh)
 	if m.look != m.cur and m.look != -2:   # keep the chosen row in view
 		var ry := 0.0
-		for i in m.cur: ry += row_height(m.rows[i]) + 7.0
+		for i in range(0, m.cur - m.cur % cols, cols): ry += row_height(m.rows[i]) + 7.0
 		var rh := row_height(m.rows[m.cur]) if m.rows.size() > m.cur else 0.0
 		var want := clampf(m.scroll, ry + rh - vh + 10.0, ry - 10.0) if rh + 20.0 < vh else ry
 		m.scroll = lerpf(m.scroll, clampf(want, 0.0, spare), 1.0 - exp(-dt * 18.0))
@@ -593,8 +621,9 @@ func draw_list(m: Dictionary, live: bool) -> void:
 		var see := minf((ry + rh - vy) / rh, (vy + vh - ry) / rh)
 		if see > 0.35:
 			A = e * clampf((see - 0.45) / 0.4, 0.0, 1.0)
-			draw_row(m, i, row, Rect2(r.position.x + 14, ry, w - 28, rh), live)
-		ry += rh + 7.0
+			var cw := (w - 28 - 7.0 * (cols - 1)) / cols
+			draw_row(m, i, row, Rect2(r.position.x + 14 + (i % cols) * (cw + 7.0), ry, cw, rh), live)
+		if i % cols == cols - 1: ry += rh + 7.0
 	A = e
 	if spare > 1.0:
 		var bh := vh * vh / (vh + spare)
@@ -613,7 +642,7 @@ func draw_row(m: Dictionary, i: int, row: Dictionary, r: Rect2, live: bool) -> v
 	var x := r.position.x + 12.0
 	var right := r.end.x - 14.0
 	if row.has("who"):
-		face(row.who, Vector2(x + 22, cy), 54.0, row.get("dim", false))
+		face(row.who, Vector2(x + 22, cy), 54.0, row.get("dim", false), row.get("form", ""))
 		x += 52.0
 	elif row.has("item"):
 		pic("t_" + row.item, Vector2(x + 22, cy), 50)
@@ -697,19 +726,115 @@ func draw_pause_head(r: Rect2) -> void:
 
 
 # ------------------------------------------------------------------ one spirit up close
+const WAY := {"guard": ["shield", "blue", "Guardian"], "strike": ["sword", "red", "Wildfire"], "counter": ["counter", "sky", "Trickster"]}
+
+# Where a spirit's tale stands: its title and the three ways it could grow. Gives back the height it took.
+func tale_strip(s: Dictionary, x: float, y: float, w: float, verses := 0) -> float:
+	var y0 := y
+	var T = game.tales
+	var t: Dictionary = T.of(s)
+	var way: String = T.lead(t)
+	var sum: int = t.c.guard + t.c.strike + t.c.counter
+	pic("i_book", Vector2(x + 9, y + 10), 17, RED)
+	var head: String = T.title(s) if t.form != "" else ("A tale begins" if t.ch > 0 else "Its tale")
+	var pr: Array = T.progress(t)
+	var note: String = "" if pr[1] == 0 else ("Chapter %d" % (t.ch + 1))
+	var rw := tx(note, Vector2(x + w, y + 15), 12.5, SUB, 2, bf) if note != "" else 0.0
+	fit(head, Vector2(x + 23, y + 16), 16, w - 32 - rw, T.COL[t.form] if t.form != "" else INK)
+	y += 25.0
+	var cw := (w - 16.0) / 3.0
+	var top_: float = maxf(pr[1], maxf(t.c[way], 1.0))
+	for i in 3:
+		var k: String = T.KEYS[i]
+		var cx := x + i * (cw + 8.0)
+		var on: bool = k == way and sum > 0
+		var base := A
+		if not on: A *= 0.62
+		disc(WAY[k][1], WAY[k][0], Vector2(cx + 9, y + 11), 9.5)
+		fit(WAY[k][2], Vector2(cx + 22, y + 9), 12, cw - 22, INK)
+		bar(Rect2(cx + 22, y + 13, cw - 22, 7), t.c[k] / top_, T.COL[T.PATH[k]])
+		A = base
+	y += 25.0
+	if verses > 0:
+		var vs: Array = t.verses.filter(func(v): return v != "")
+		if vs.is_empty(): vs = ["Guard, Strike or Counter beside it, and its tale will begin."]
+		for v in vs.slice(-verses):
+			for l in lines_of(v, 13.5, w - 4, bf):
+				if y - y0 > 160.0: break
+				tx(l, Vector2(x + 2, y + 14), 13.5, SUB, 0, bf)
+				y += 17.0
+			y += 4.0
+	return y - y0
+
+
+# A page of a spirit's tale, shown while the camera is close on it.
+func draw_tale() -> void:
+	var c: Dictionary = game.tale_card
+	var e := 1.0 - pow(1.0 - clampf((game.frame - c.born) / 16.0, 0.0, 1.0), 3.0)
+	var tint: Color = game.tales.COL[c.form]
+	var w := minf(W - 24.0, 480.0)
+	var vl := lines_of(c.verse, 16.5, w - 52.0, bf) if c.verse != "" else []
+	var fl := lines_of(c.foot, 14.0, w - 52.0, bf)
+	var ways: bool = c.get("ways", false)
+	var h := 92.0 + vl.size() * 22.0 + 12.0 + fl.size() * 18.0 + (44.0 if ways else 0.0) + 24.0
+	A = e
+	var y0: float = H - low - 12.0 - h
+	if not wide: y0 = minf(y0, battle_sheet().position.y + maxf(10.0, (H - battle_sheet().position.y - h) / 2.0))
+	var r := Rect2((W - w) / 2.0, y0 + (1.0 - e) * 30.0, w, h)
+	np("panel", r)
+	var m := r.get_center().x
+	tx(game.nice(c.head), Vector2(m, r.position.y + 34), 14.5, SUB, 1, bf)
+	fit(c.big, Vector2(m, r.position.y + 66), 29, w - 48, tint, 1)
+	draw_rect(Rect2(P(Vector2(m - 60, r.position.y + 79)), Vector2(120, 2.5) * S), col(Color(tint, 0.5)))
+	var y := r.position.y + 88.0
+	for l in vl:
+		tx(l, Vector2(m, y + 18), 16.5, INK, 1, bf)
+		y += 22.0
+	y += 12.0
+	if ways:
+		var cw := (w - 44.0) / 3.0
+		for i in 3:
+			var k: String = game.tales.KEYS[i]
+			var cx := r.position.x + 22.0 + cw * (i + 0.5)
+			var nw := minf(tw(WAY[k][2], 14.5), cw - 30.0)
+			disc(WAY[k][1], WAY[k][0], Vector2(cx - nw / 2.0 - 1, y + 17), 12)
+			fit(WAY[k][2], Vector2(cx - nw / 2.0 + 15, y + 22), 14.5, cw - 30.0, game.tales.COL[game.tales.PATH[k]])
+		y += 44.0
+	for l in fl:
+		tx(l, Vector2(m, y + 13), 14.0, SUB, 1, bf)
+		y += 18.0
+	if game.frame - c.born > 24:
+		pic("i_down", Vector2(m, r.end.y - 14 + 2.0 * sin(clock * 5.0)), 15, RED)
+	A = 1.0
+	hot.clear()
+	add_hot("tale", Rect2(0, 0, W, H), func(): game.queued["a"] = true)
+
+
 func draw_summary() -> void:
 	var s: Dictionary = game.summary
 	var sp: Dictionary = game.SP(s.id)
 	scrim(0.5)
 	var w := minf(W - 24.0, 700.0 if wide else 440.0)
-	var h := minf(H - top - low - 10.0, 338.0 if wide else 578.0 - 43.0 * (4 - s.moves.size()))
+	var grows: bool = game.tales.can(s)
+	var room: float = H - top - low - 10.0
+	var full: float = 338.0 if wide else 578.0 - 43.0 * (4 - s.moves.size())
+	var pages := 0   # lines of its tale that fit
+	if grows:
+		pages = 2 if wide else 1
+		if wide: full += 46.0 if game.tales.of(s).verses.size() > 1 else 10.0
+		else: full += 74.0
+		if not wide and room < full - 6.0:
+			pages = 0
+			full -= 34.0
+	var h := minf(room, full)
+	var about: bool = wide or room > full - 6.0   # a short screen keeps the facts and drops the prose
 	var r := Rect2((W - w) / 2.0, top + (H - top - low - h) / 2.0, w, h)
 	np("panel", r)
 	var cw := (w - 54.0) / 2.0 if wide else w - 36.0
 	var x := r.position.x + 18.0
 	var y := r.position.y + 16.0
 	draw_style(Rect2(x, y, 124, 124), 22, RING[sp.ring].lerp(Color.WHITE, 0.55))
-	face(s.id, Vector2(x + 62, y + 62), 122)
+	face(s.id, Vector2(x + 62, y + 62), 122, false, game.tales.form(s))
 	var tx0 := x + 138.0
 	fit(game.nice(sp.name), Vector2(tx0, y + 26), 24, cw - 170)
 	disc(sp.ring, game.ring_icon(sp.ring), Vector2(tx0 + 11, y + 46), 11)
@@ -738,9 +863,13 @@ func draw_summary() -> void:
 		bar(Rect2(x + 66, y + 1, cw - 134, 12), n / (30.0 + s.lv * 2.6), Color(k[2]))
 		tx(str(n), Vector2(x + cw, y + 12), 14, INK, 2)
 		y += 21.0
-	for l in lines_of(sp.about, 13.5, cw, bf):
-		tx(l, Vector2(x, y + 16), 13.5, INK, 0, bf)
-		y += 17.0
+	if about and not (wide and grows):
+		for l in lines_of(sp.about, 13.5, cw, bf):
+			tx(l, Vector2(x, y + 16), 13.5, INK, 0, bf)
+			y += 17.0
+	if grows:
+		y += 5.0
+		y += 8.0 + tale_strip(s, x, y + 7.0, cw, pages)
 	if wide:
 		x += cw + 18.0
 		y = r.position.y + 30.0
@@ -775,6 +904,12 @@ func draw_hud() -> void:
 	if game.world.is_empty() or game.night or game.ending != null: return
 	var open := world_open()
 	bars.hud = lerpf(bars.get("hud", 1.0), 1.0 if (open or game.goal.size() > 0) else 0.0, 1.0 - exp(-dt * 12.0))
+	bars.guide = lerpf(bars.get("guide", 0.0), 1.0 if open else 0.0, 1.0 - exp(-dt * 8.0))
+	if bars.guide > 0.02:
+		A = bars.guide
+		draw_guide()
+		A = 1.0
+	elif game.w3d: game.w3d.point()
 	var a: float = bars.hud
 	if a > 0.02:
 		A = a
@@ -784,6 +919,7 @@ func draw_hud() -> void:
 		var cw := clampf(maxf(tw(name_, 17), tw(ob, 13, bf)) + 76.0, 160.0, W - (150.0 if not wide else 260.0))
 		np("panel_s", Rect2(14, y, cw, 62))
 		disc("red", "map", Vector2(40, y + 31), 18)
+		add_hot("map", Rect2(14, y, cw, 62), func(): if world_open(): game.queued["map"] = true)
 		fit(name_, Vector2(66, y + 27), 17, cw - 64)
 		fit(ob, Vector2(66, y + 47), 13, cw - 64, SUB, 0, bf)
 		if game.G.get("party", []).size() > 0:
@@ -801,6 +937,7 @@ func draw_hud() -> void:
 		if not touch:
 			tx("B", Vector2(bx, y + 66), 12, CREAM, 1, tf, 1.6)
 			tx("Esc", Vector2(bx - 57, y + 66), 12, CREAM, 1, tf, 1.6)
+			keycap("M", Vector2(14 + cw - 2, y + 4))
 		A = 1.0
 	if mark != null:
 		mark.t += dt
@@ -833,37 +970,318 @@ func draw_hud() -> void:
 		add_hot("talk", r, func(): game.queued["a"] = true)
 
 
+func on_ground(x: float, z: float, h := 0.03) -> Vector2:
+	return main.from_stage(game.w3d.cam.unproject_position(Vector3(x, h, z))) / S
+
+
+# A gold arrow on the ground by your feet, a marker over the place to go, and the names on road signs.
+func draw_guide() -> void:
+	var w3 = game.w3d
+	w3.point()
+	if w3.me == null or w3.built_for != game.world: return
+	var me: Vector3 = w3.me.position
+	var full := A
+	for k in game.world.def.get("way", {}):
+		var pp: PackedStringArray = k.split(",")
+		var c := Vector2(int(pp[0]) + 0.5, int(pp[1]) + 0.5)
+		var d := c.distance_to(Vector2(me.x, me.z))
+		if d > 7.5 or game.facing_cell() == Vector2i(int(pp[0]), int(pp[1])): continue
+		var wy: Array = game.world.def.way[k]
+		var at := on_ground(c.x, c.y, 1.15)
+		A = full * clampf((7.5 - d) / 1.5, 0.0, 1.0)
+		var w := tw(wy[1], 13.5) + 40.0
+		var left: bool = wy[0] == "left"
+		var r := Rect2(clampf(at.x - w / 2.0, 6, W - w - 6), at.y - 24, w, 25)
+		np("panel_s", r)
+		pic("i_down", Vector2(r.position.x + 14 if left else r.end.x - 14, r.get_center().y), 13, RED, {"left": PI / 2, "right": -PI / 2, "up": PI, "down": 0.0}[wy[0]])
+		tx(wy[1], Vector2(r.position.x + (27.0 if left else 12.0), r.position.y + 17.5), 13.5)
+	A = full
+	if not game.show_way: return
+	var way: Array = game.guide.follow()
+	if way.size() < 2: return
+	var end: Vector2i = way[-1]
+	var far := Vector2(end.x + 0.5 - me.x, end.y + 0.5 - me.z).length()
+	var next: Vector2i = way[mini(4, way.size() - 1)]
+	var dir := Vector2(next.x + 0.5 - me.x, next.y + 0.5 - me.z).normalized()
+	aim = dir if aim == Vector2.ZERO else aim.lerp(dir, 1.0 - exp(-dt * 7.0))
+	if far > 1.7 and aim.length() > 0.05:
+		var u := aim.normalized()
+		w3.point(Vector2(me.x, me.z) + u * (1.0 + 0.6 * maxf(0.0, -u.y) + 0.07 * sin(clock * 5.0)), u, A)
+	var top_ := on_ground(end.x + 0.5, end.y + 0.5, 1.7 if game.npc_at(end.x, end.y) != null else 1.0)
+	if Rect2(16, top + 80, W - 32, H - top - 120).has_point(top_) and far > 1.2:
+		disc("gold", "down", top_ + Vector2(0, -16 - 4.0 * absf(sin(clock * 3.2))), 13)
+
+
 func keycap(k: String, c: Vector2) -> void:
 	var w := maxf(20.0, tw(k, 12) + 12.0)
 	np("key", Rect2(c - Vector2(w / 2.0, 10), Vector2(w, 19)))
 	tx(k, c + Vector2(0, 4), 12, INK, 1)
 
 
+# ------------------------------------------------------------------ the map
+var maps := {}
+
+# The big card both the map and the book sit on. Returns the space inside.
+func _card(m: Dictionary, w: float, h: float) -> Rect2:
+	var e := 1.0 - pow(1.0 - _age(m), 3.0)
+	scrim(0.5 * e)
+	A = e
+	var r := Rect2((W - w) / 2.0, top + (H - top - low - h) / 2.0 + (1.0 - e) * 26.0, w, h)
+	add_hot("card", r, func(): pass, {"menu": m})
+	np("panel", r)
+	fit(m.title, r.position + Vector2(22, 38), 23, w - 90.0)
+	round_btn("close", "b_close", Vector2(r.end.x - 24, r.position.y + 22), 19, func(): game.queued["b"] = true)
+	return Rect2(r.position + Vector2(16, 54), r.size - Vector2(32, 70))
+
+
+func draw_map(m: Dictionary) -> void:
+	var G = game.guide
+	var n: int = m.lands.size()
+	var id: String = m.lands[m.cur]
+	var D_: Dictionary = game.D.areas[id]
+	var r := _card(m, minf(W - 24.0, 640.0 if wide else 440.0), H - top - low - 8.0)
+	# the list of lands: a column beside the picture, or three across under it
+	var lw := 196.0 if wide else r.size.x
+	var cols := 1 if wide else 3
+	var rh := minf(40.0, (r.size.y - 6.0 * (n - 1)) / n) if wide else 38.0
+	var lh := ceilf(n / float(cols)) * (rh + 6.0) - 6.0
+	var lx := r.end.x - lw if wide else r.position.x
+	var ly := r.position.y if wide else r.end.y - lh
+	var qn: Dictionary = G.quest()
+	var goal_land: String = qn.get("area", "").trim_suffix("_dojo")
+	var known := {goal_land: true}   # road signs name the lands next door
+	for a in m.lands:
+		if game.been(a):
+			for ex in G.exits(a): known[ex[1]] = true
+	for i in n:
+		var a: String = m.lands[i]
+		var cw := (lw - 6.0 * (cols - 1)) / cols
+		var b := Rect2(lx + (i % cols) * (cw + 6.0), ly + (i / cols) * (rh + 6.0), cw, rh)
+		var been: bool = game.been(a)
+		var bid := "land%d" % i
+		begin(bid, b.get_center())
+		np("row_on" if i == m.cur else "row", b)
+		var hollow: bool = a in G.HOLLOWS
+		var ix := b.position.x + (24.0 if hollow and wide else 14.0)
+		if wide: pic("i_paw" if hollow else "i_map", Vector2(ix + 3, b.get_center().y), 15, RED if been else SUB)
+		var tx_ := ix + 15.0 if wide else b.position.x + 9.0
+		var mk := 0.0
+		if game.G.flags.crests.has(a):
+			pic("i_check", Vector2(b.end.x - 14, b.get_center().y), 14, Color("#4c9a34"))
+			mk = 16.0
+		elif a == goal_land:
+			pic("i_star", Vector2(b.end.x - 14, b.get_center().y), 15, Color("#e08a1c"))
+			mk = 16.0
+		fit(G.land_name(a) if been or known.has(a) else "Not found yet", Vector2(tx_, b.get_center().y + 5), 14.5 if wide else 13.0, b.end.x - tx_ - 8 - mk, INK if been else SUB)
+		end()
+		add_hot(bid, b, pick.bind(m, i))
+	# the land itself, seen from above
+	var pr := Rect2(r.position, Vector2(r.size.x - lw - 14.0, r.size.y)) if wide else Rect2(r.position, Vector2(r.size.x, r.size.y - lh - 12.0))
+	draw_style(pr, 14, Color("#d9c49c"))
+	if not game.been(id):
+		pic("i_map", pr.get_center() - Vector2(0, 14), 60, Color(0.45, 0.3, 0.18, 0.35))
+		tx("You haven't been here yet", pr.get_center() + Vector2(0, 38), 15, SUB, 1)
+		A = 1.0
+		return
+	if not maps.has(id): maps[id] = load("res://art/map_%s.webp" % id)
+	var t: Texture2D = maps[id]
+	if t == null: return
+	var ts := t.get_size()
+	var k := minf((pr.size.x - 10.0) / ts.x, (pr.size.y - 10.0) / ts.y)
+	var box := Rect2(pr.get_center() - ts * k / 2.0, ts * k)
+	draw_texture_rect(t, Rect2(box.position * S, box.size * S), false, col(Color.WHITE))
+	draw_style(box, 3, Color(0.42, 0.26, 0.14, 0.9), 2.5)
+	var gw: float = D_.w
+	var gh: float = D_.h
+	var spot := func(x: float, y: float) -> Vector2: return box.position + Vector2((x + 0.5) / gw * box.size.x, (y + 0.5) / gh * box.size.y)
+	var fs := clampf(box.size.x / 24.0, 9.5, 13.0)
+	# named places: roads out, and what each door is
+	var done := {}
+	for e in G.exits(id):
+		var to: String = e[1]
+		var nm: String = G.land_name(to)
+		if to.ends_with("_dojo"): nm = "Dojo"
+		elif to.ends_with("_onsen"): nm = "Onsen"
+		elif to.ends_with("_shop"): nm = "Shop"
+		elif to.ends_with("_home"): continue
+		if done.has(to): continue
+		done[to] = true
+		_tag(nm, spot.call(e[0].x, e[0].y) + Vector2(0, -fs * 1.3 if game.D.areas[to].indoor else 0.0), fs, box, Color("#7a3b22") if game.D.areas[to].indoor else Color("#2f5fb8"))
+	if qn.has("area"):
+		var gc: Array = []
+		if qn.area == id: gc = qn.cells
+		else:   # the way out toward it
+			var hop: String = G.toward(id, qn.area)
+			for e in G.exits(id):
+				if e[1] == hop: gc.append(e[0])
+		if not gc.is_empty():
+			var c: Vector2i = gc[gc.size() / 2]
+			disc("gold", "star", spot.call(c.x, c.y) + Vector2(0, -17.0 - 3.0 * absf(sin(clock * 3.0))), 10)
+	if id == game.world.area:
+		var c: Vector2 = spot.call(game.player.x + game.player.get("ox", 0) / 16.0, game.player.y + game.player.get("oy", 0) / 16.0)
+		draw_style(Rect2(c - Vector2.ONE * 14, Vector2.ONE * 28), 14, Color(1, 1, 1, 0.55 + 0.35 * sin(clock * 5.0)))
+		disc("blue", "sword", c, 11)
+	A = 1.0
+
+
+func _tag(t: String, c: Vector2, size: float, box: Rect2, bg: Color) -> void:
+	var w := tw(t, size) + 12.0
+	var h := size + 7.0
+	var r := Rect2(clampf(c.x - w / 2.0, box.position.x + 3, box.end.x - w - 3), clampf(c.y - h / 2.0, box.position.y + 3, box.end.y - h - 3), w, h)
+	bg.a = 0.9
+	draw_style(r, 6, bg)
+	tx(t, Vector2(r.position.x + 6, r.position.y + h / 2.0 + size * 0.35), size, CREAM)
+
+
+# ------------------------------------------------------------------ the spirit book
+func _lived(s: Dictionary) -> int:
+	var c: Dictionary = game.tales.of(s).c
+	return c.guard + c.strike + c.counter
+
+
+func draw_book(m: Dictionary) -> void:
+	var G = game.guide
+	var ids: Array = m.items
+	var F: Dictionary = game.G.flags
+	var r := _card(m, minf(W - 24.0, 700.0 if wide else 440.0), minf(H - top - low - 8.0, 470.0 if wide else 660.0))
+	tx("%d of %d befriended" % [F.friends.size(), ids.size()], Vector2(r.end.x - 30, r.position.y - 17), 13.5, SUB, 2, bf)
+	var cols: int = m.cols
+	var gw := 292.0 if wide else r.size.x
+	var cw := (gw - 7.0 * (cols - 1)) / cols
+	var rows := ceilf(ids.size() / float(cols))
+	var ch := minf(cw, (r.size.y - 7.0 * (rows - 1)) / rows) if wide else minf(cw, 70.0)
+	for i in ids.size():
+		var id: String = ids[i]
+		var b := Rect2(r.position + Vector2((i % cols) * (cw + 7.0), (i / cols) * (ch + 7.0)), Vector2(cw, ch))
+		var bid := "sp%d" % i
+		begin(bid, b.get_center())
+		var c := b.get_center()
+		if F.seen.has(id):
+			np("row_on" if i == m.cur else "row", b)
+			face(id, c, minf(ch * 1.02, cw), false)
+			if F.friends.has(id): pic("i_heart", Vector2(b.end.x - 11, b.position.y + 11), 14, RED)
+		else:
+			np("row_on" if i == m.cur else "row", b, Color(0.88, 0.84, 0.78))
+			tx("?", c + Vector2(0, 11), 30, Color(0.62, 0.5, 0.38), 1)
+		end()
+		add_hot(bid, b, pick.bind(m, i))
+		if hover_moved and last_over == bid: m.cur = i
+	var id: String = ids[m.cur]
+	var x := r.position.x + (gw + 20.0 if wide else 0.0)
+	var y := r.position.y if wide else r.position.y + rows * (ch + 7.0) + 6.0
+	var w := r.end.x - x
+	if not F.seen.has(id):
+		tx("A spirit you haven't met", Vector2(x + 4, y + 26), 18)
+		for l in lines_of("Keep exploring. Wild spirits hide in the deep green grass, and stronger ones guard the side trails.", 14.5, w - 8, bf):
+			y += 20.0
+			tx(l, Vector2(x + 4, y + 30), 14.5, SUB, 0, bf)
+		A = 1.0
+		return
+	var sp: Dictionary = game.SP(id)
+	var fd := 104.0
+	draw_style(Rect2(x, y, fd, fd), 20, RING[sp.ring].lerp(Color.WHITE, 0.55))
+	var shape := ""
+	for q in game.G.party + game.G.storage: if q.id == id and shape == "": shape = game.tales.form(q)
+	face(id, Vector2(x + fd / 2, y + fd / 2), fd, false, shape)
+	fit(game.nice(sp.name), Vector2(x + fd + 14, y + 26), 22, w - fd - 16)
+	disc(sp.ring, game.ring_icon(sp.ring), Vector2(x + fd + 25, y + 46), 11)
+	tx(sp.ring.capitalize() + " spirit", Vector2(x + fd + 42, y + 51), 14, SUB, 0, bf)
+	var strong := []
+	var weak := []
+	for q in game.D.rings:
+		if float(game.D.chart.get(q, {}).get(sp.ring, 1)) > 1.0: weak.append(q)
+		if float(game.D.chart.get(sp.ring, {}).get(q, 1)) > 1.0: strong.append(q)
+	var yy := y + 74.0
+	for pr in [["Strong against", strong], ["Weak to", weak]]:
+		var lx: float = x + fd + 14.0 + tx(pr[0], Vector2(x + fd + 14, yy + 5), 13, SUB, 0, bf) + 13.0
+		if pr[1].is_empty(): tx("nothing", Vector2(lx - 6, yy + 5), 13, INK, 0, bf)
+		for q in pr[1]:
+			disc(q, game.ring_icon(q), Vector2(lx, yy), 9.5)
+			lx += 6.0 + 9.0 + tx(q.capitalize(), Vector2(lx + 13, yy + 5), 13) + 14.0
+		yy += 23.0
+	y += fd + 8.0
+	for l in lines_of(sp.about, 14.5, w - 4, bf):
+		tx(l, Vector2(x + 2, y + 15), 14.5, INK, 0, bf)
+		y += 19.0
+	y += 7.0
+	var fav: String = sp.get("likes", "")
+	var facts := [["i_map", "Found in", G.homes(id)]]
+	if G.homes(id) == "": facts = [["i_map", "Found in", "The heart of the Blight" if id == "magatsu" else ("It found you" if id == "kohaku" else "Kaito's side")]]
+	if fav != "" and F.friends.has(id): facts.append(["i_heart", "Loves", game.nice(game.D.items[fav].name)])
+	facts.append(["i_paw", "On the road", game.D.field[sp.ring].about.to_lower()])
+	for f in facts:
+		pic(f[0], Vector2(x + 11, y + 11), 16, RED)
+		var lw := tx(f[1], Vector2(x + 25, y + 16), 13.5, SUB, 0, bf)
+		fit(f[2], Vector2(x + 33 + lw, y + 16), 14, w - lw - 36)
+		y += 23.0
+	var best = null   # the one of its kind that has lived the most with you
+	for q in game.G.party + game.G.storage:
+		if q.id == id and game.tales.can(q) and (best == null or _lived(q) > _lived(best)): best = q
+	if best != null and r.end.y - y > 60.0: tale_strip(best, x, y + 6.0, w, 2 if r.end.y - y > 150.0 else (1 if r.end.y - y > 100.0 else 0))
+	A = 1.0
+
+
 # ------------------------------------------------------------------ battle
-func move_cols() -> int:
-	return 2 if wide or (game.B != null and game.B.party[game.B.me].moves.size() == 4) else 3
+# You on the left, your spirit on the right, the fight open between you.
+const SUBS := ["Hit the foe", "Halve the next hit", "When it eyes you"]
+
+func col_w() -> float:
+	return clampf(W * 0.25, 186.0, 238.0) if wide else (W - 36.0) / 2.0
 
 
-# The part of the screen the battle controls sit on. battle3d frames the fight above it.
+func row_h() -> float:
+	return 44.0 if wide else 50.0
+
+
+# Slots in the taller column: your three stances or your spirit's techniques.
+func slots() -> int:
+	return maxi(3, game.B.party[game.B.me].moves.size() if game.B != null else 3)
+
+
+# On a tall screen the choices sit on a sheet, and battle3d frames the fight above it.
+# On a wide one this is just the open space at the bottom, between the two columns.
 func battle_sheet() -> Rect2:
 	if wide:
-		var w := minf(W - 32.0, 900.0)
-		return Rect2((W - w) / 2.0, H - 146.0 - low, w, 160.0 + low)
-	var four: bool = game.B != null and game.B.party[game.B.me].moves.size() == 4
-	var h := (306.0 if four else 262.0) + low
+		return Rect2(24.0 + col_w(), H - 130.0 - low, W - 48.0 - col_w() * 2.0, 130.0 + low)
+	var h := 42.0 + slots() * (row_h() + 6.0) + 58.0 + low
 	return Rect2(0, H - h, W, h + 14.0)
 
 
 func hp_card(r: Rect2, icon: String, icol: Color, n: String, hp: float, mx: int, key: String) -> void:
 	np("panel_s", r)
-	pic("i_" + icon, r.position + Vector2(22, r.size.y / 2.0), 23, icol)
+	disc("blue" if icon == "sword" else "red", icon, r.position + Vector2(24, r.size.y / 2.0), 15)
 	var v := hp / maxf(mx, 1.0)
 	var hs := "%d/%d" % [ceili(hp), mx]
-	var hw := tx(hs, Vector2(r.end.x - 11, r.position.y + 19.5), 12, SUB, 2)
-	fit(n, r.position + Vector2(42, 20.5), 15, r.size.x - 56 - hw)
-	bar(Rect2(r.position + Vector2(41, 26), Vector2(r.size.x - 53, 11)), v, hp_col(v))
+	var hw := tx(hs, Vector2(r.end.x - 12, r.position.y + 19.5), 12, SUB, 2)
+	fit(n, r.position + Vector2(46, 20.5), 15.5, r.size.x - 62 - hw)
+	bar(Rect2(r.position + Vector2(45, 27), Vector2(r.size.x - 57, 11)), v, hp_col(v))
 	if game.B.get(key + "_blink", false) and int(game.frame / 3) % 2 == 0:
 		draw_style(r, 9, Color(1, 0.4, 0.3, 0.35))
+
+
+# One choice in a column: a coloured badge, its name, and what it does.
+func choice(id: String, r: Rect2, dcol: String, icon: String, t: String, sub: String, on: bool, key: String, tag := 0) -> void:
+	begin(id, r.get_center())
+	np("row_on" if on or down(id) > 0.0 else "row", r)
+	var cy := r.get_center().y
+	disc(dcol, icon, Vector2(r.position.x + 22, cy), 14.5)
+	var x := r.position.x + 43.0
+	var right := r.end.x - 10.0
+	if key != "" and not touch and wide:
+		tx(key, Vector2(right, cy + 4.5), 12, SUB, 2)
+		right -= 14.0
+	fit(t, Vector2(x, cy - 1.5), 15.5, right - x)
+	if tag == 0:
+		fit(sub, Vector2(x, cy + 14), 11.5, right - x, SUB, 0, bf)
+	else:   # strong or weak against this foe
+		var word := "Strong" if tag > 0 else "Weak"
+		var w := tw(word, 11) + 23.0
+		var c := Color("#4c9a34") if tag > 0 else Color("#a5442f")
+		draw_style(Rect2(x - 1, cy + 3, w, 15.5), 7, c)
+		pic("i_down", Vector2(x + 9, cy + 10.7), 9.5, CREAM, PI if tag > 0 else 0.0)
+		tx(word, Vector2(x + 16.5, cy + 14.7), 11, CREAM)
+		fit(sub, Vector2(x + w + 6, cy + 14), 11.5, right - x - w - 6, SUB, 0, bf)
+	end()
 
 
 func draw_battle() -> void:
@@ -871,137 +1289,130 @@ func draw_battle() -> void:
 	if B == null: return
 	var sh := battle_sheet()
 	var intro := glide("bsheet", 1.0 if B.show_sam else 0.0, 9.0)
-	var off := (1.0 - intro) * (sh.size.y + 30.0)
-	sh.position.y += off
-	np("sheet", sh)
+	var off := (1.0 - intro) * (sh.size.y + 60.0)
+	if not wide:
+		sh.position.y += off
+		np("sheet", sh)
 	var m = game.menus[-1] if not game.menus.is_empty() and game.menus[-1].kind == "battle" else null
 	var me: Dictionary = B.party[B.me]
+	var cw := col_w()
+	var rh := row_h()
 	# the foe
 	var fo := glide("bfoe", 1.0 if B.hud_foe else 0.0, 11.0)
 	if fo > 0.02:
 		A = fo
-		var fw := minf(263.0, W - 90.0)
-		var fr := Rect2(14 - (1.0 - fo) * 60.0, top, fw, 60)
+		var fw := minf(300.0, W - 28.0)
+		var fr := Rect2(14.0 if wide else (W - fw) / 2.0, top - (1.0 - fo) * 50.0, fw, 58)
 		var sp: Dictionary = game.SP(B.enemy.id)
 		np("panel_s", fr)
-		disc(sp.ring, game.ring_icon(sp.ring), fr.position + Vector2(28, 30), 18)
-		var lw := tx("Lv %d" % B.enemy.lv, Vector2(fr.end.x - 13, fr.position.y + 24), 13, SUB, 2)
+		disc(sp.ring, game.ring_icon(sp.ring), fr.position + Vector2(29, 29), 18)
+		var lw := tx("Lv %d" % B.enemy.lv, Vector2(fr.end.x - 14, fr.position.y + 23.5), 13, SUB, 2)
 		var nm: String = game.nice(sp.name)
 		if B.blighted and not B.calm and not B.enemy.id in ["kurohebi", "magatsu"]: nm = "Blighted " + nm
-		fit(nm, fr.position + Vector2(54, 26), 18, fw - 76 - lw)
+		fit(nm, fr.position + Vector2(55, 25), 17.5, fw - 78 - lw)
 		var v: float = B.foe_hp / float(game.max_hp(B.enemy))
-		bar(Rect2(fr.position + Vector2(53, 34), Vector2(fw - 66, 14)), v, Color("#a05ad8") if B.blighted and not B.calm else hp_col(v))
-		stages(B.foe_stage, fr.position + Vector2(56, 74))
+		bar(Rect2(fr.position + Vector2(54, 33), Vector2(fw - 68, 13)), v, Color("#a05ad8") if B.blighted and not B.calm else hp_col(v))
+		stages(B.foe_stage, fr.position + Vector2(6, 73))
 		if B.team.size() > 1:
 			for i in B.team.size():
-				pic("i_paw", fr.position + Vector2(fw - 14 - (B.team.size() - 1 - i) * 17, 73), 14, CREAM if i >= B.foe_i else Color(0.3, 0.2, 0.15, 0.6))
+				pic("i_paw", fr.position + Vector2(fw - 14 - (B.team.size() - 1 - i) * 17, 70), 14, CREAM if i >= B.foe_i else Color(0.3, 0.2, 0.15, 0.6))
 		A = 1.0
 	if intro < 0.02: return
-	# you and your spirit
-	var cy := sh.position.y
+	# you and your spirit: on a wide screen in the bottom corners, on a tall one over the sheet's edge
 	var ar: Array
-	if wide: ar = [Rect2(sh.position.x + 16, cy + 16, 190, 46), Rect2(sh.position.x + 16, cy + 70, 190, 46)]
-	else: ar = [Rect2(14, cy - 20, (W - 38) / 2.0, 46), Rect2(24 + (W - 38) / 2.0, cy - 20, (W - 38) / 2.0, 46)]
-	hp_card(ar[0], "sword", Color("#2f5fb8"), "You", B.sam_hp, game.sam_max(), "sam")
+	if wide:
+		ar = [Rect2(14, H - low - 48 + off, cw, 48), Rect2(W - 14 - cw, H - low - 48 + off, cw, 48)]
+	else:
+		ar = [Rect2(14, sh.position.y - 16, cw, 48), Rect2(22 + cw, sh.position.y - 16, cw, 48)]
+	var show := glide("bcols", 1.0 if m != null else 0.0, 14.0)
+	var n: int = me.moves.size()
+	if m != null or show > 0.02:   # the two columns
+		A = show
+		var push := (1.0 - show) * 24.0
+		var y0: float
+		var hs := rh   # stances
+		var hm := rh   # techniques
+		var gap := 6.0
+		if wide: y0 = ar[0].position.y - 8.0
+		else:
+			y0 = ar[0].end.y + 8.0
+			var full_h := slots() * (rh + gap) - gap
+			hs = minf((full_h - gap * 2.0) / 3.0, 64.0)
+			hm = minf((full_h - gap * (n - 1)) / n, 64.0)
+		var cur: int = m.cur if m != null else -1
+		var row: int = m.row if m != null else -1
+		var stance: int = m.stance if m != null else B.last_stance
+		for i in 3:
+			var id := "st%d" % i
+			var r := Rect2(ar[0].position.x - (push if wide else 0.0), y0 - (3 - i) * (hs + gap) + gap if wide else y0 + i * (hs + gap), cw, hs)
+			var sel: bool = stance == i
+			choice(id, r, ["red", "blue", "gold"][i], ST[i][1], ST[i][2], SUBS[i], sel, "")
+			if sel: pic("i_check", Vector2(r.end.x - 15, r.get_center().y), 15, Color("#c8761c"))
+			if row == 0 and cur == i and not touch: focus_ring(r, 11)
+			if m != null: add_hot(id, r.grow(gap / 2.0), func(): m.tap = ["stance", i])
+		for i in n:
+			var mid: String = me.moves[i]
+			var d: Dictionary = game.move_row(mid)
+			var id := "mv%d" % i
+			if m != null and last_over == id and hover_moved and not (m.row == 1 and m.cur == i):
+				m.row = 1
+				m.cur = i
+			var r := Rect2(ar[1].position.x + (push if wide else 0.0), y0 - (n - i) * (hm + gap) + gap if wide else y0 + i * (hm + gap), cw, hm)
+			var tag := 0
+			if int(game.D.moves[mid].power) > 0: tag = game.versus(d.ring, B.enemy.id)
+			choice(id, r, d.ring, d.i, d.t, d.right, row == 1 and cur == i and not touch, str(i + 1), tag)
+			if row == 1 and cur == i and not touch: focus_ring(r, 11)
+			if m != null: add_hot(id, r.grow(gap / 2.0), func(): m.tap = ["move", i])
+		A = 1.0
+	var near := glide("bnear", 1.0 if B.focus > 0.0 else 0.0, 12.0)   # the bars step aside for a tale
+	A = 1.0 - near
+	if near < 0.98: hp_card(ar[0], "sword", Color("#2f5fb8"), "You", B.sam_hp, game.sam_max(), "sam")
 	var mo := glide("bme", 1.0 if B.hud_me else 0.0, 14.0)
 	A = mo
 	if mo > 0.02:
 		hp_card(ar[1], "paw", RED, game.nice(game.name_of(me)), B.me_hp, game.max_hp(me), "me")
-		stages(B.me_stage, ar[1].position + Vector2(48, 56 if not wide else -5))
+		if m == null or not wide: stages(B.me_stage, ar[1].position + Vector2(6, -6))
+		else: stages(B.me_stage, ar[1].position + Vector2(-88, 30))
 	A = 1.0
 	if B.show_aim and m != null:
 		var t: Rect2 = ar[0] if B.aim == "you" else ar[1]
-		var bob := 2.0 * sin(clock * 7.0)
 		draw_style(t.grow(1.5), 11, Color(0.93, 0.26, 0.16, 0.6 + 0.3 * sin(clock * 7.0)), 2.2)
-		disc("red", "excl", Vector2(t.end.x - 8, t.position.y + bob), 11)
-	if game.tb != null and m == null: return
-	if m == null and game.menus.is_empty() and game.card == null:
-		draw_bond(sh, B)
-		return
+		disc("red", "excl", Vector2(t.end.x - 8, t.position.y + 2.0 * sin(clock * 7.0)), 11)
+	if game.tb != null and m == null and wide: return
+	A = 1.0 - near
+	if near < 0.98: draw_bond(sh, B, m)
+	A = 1.0
 	if m == null: return
-	draw_bond(sh, B)
-	var mv: Array = m.moves
-	var sc: Array
-	var ly: float
-	var mr: Array = []
-	var sr := 33.0
-	if wide:
-		var x0 := sh.position.x + 226.0
-		sr = 31.0
-		sc = [Vector2(x0 + 38, cy + 56), Vector2(x0 + 116, cy + 56), Vector2(x0 + 194, cy + 56)]
-		var x1 := x0 + 246.0
-		var cw := (sh.end.x - 16.0 - x1 - 8.0) / 2.0
-		for i in mv.size(): mr.append(Rect2(x1 + (i % 2) * (cw + 8), cy + 14 + (i / 2) * 42, cw, 35))
-		mr.append(Rect2(x1, cy + 14 + 84, cw * 2 + 8, 36))
-	else:
-		for i in 3: sc = sc + [Vector2(W * (0.17 + 0.33 * i), cy + 99)]
-		var four := mv.size() == 4
-		var n := 2 if four else 3
-		var cw := (W - 28.0 - 6.0 * (n - 1)) / n
-		for i in mv.size(): mr.append(Rect2(14 + (i % n) * (cw + 6), cy + 158 + (i / n) * 43, cw, 36))
-		mr.append(Rect2(14, cy + 158 + (86 if four else 43), W - 28, 40))
-	for i in 3:
-		var id := "st%d" % i
-		var sel: bool = m.stance == i
-		begin(id, sc[i])
-		var rr := sr * (1.0 if sel else 0.86)
-		if sel:
-			draw_circle(P(sc[i]), (rr + 5.0 + sin(clock * 5.0)) * S * zs, col(Color(1, 0.85, 0.42, 0.95)))
-			draw_circle(P(sc[i]), (rr + 2.4) * S * zs, col(CREAM))
-		rnd("b_" + ST[i][0], sc[i], rr, Color.WHITE if sel else Color(0.86, 0.82, 0.78))
-		end()
-		tx(ST[i][2], sc[i] + Vector2(0, sr + 17), 15, CREAM if sel else Color("#f2e2c4"), 1, tf, 2.0)
-		if m.row == 0 and m.cur == i and not touch: focus_ring(Rect2(sc[i] - Vector2.ONE * (sr + 6), Vector2.ONE * (sr + 6) * 2.0), sr + 6)
-		add_hot(id, Rect2(sc[i] - Vector2(sr + 12, sr + 6), Vector2(sr + 12, sr + 14) * 2.0), func(): m.tap = ["stance", i])
-	for i in mv.size():
-		var d: Dictionary = game.move_row(mv[i])
-		var r: Rect2 = mr[i]
-		var id := "mv%d" % i
-		if last_over == id and hover_moved and not (m.row == 1 and m.cur == i):
-			m.row = 1
-			m.cur = i
-		var on: bool = m.row == 1 and m.cur == i and not touch
-		begin(id, r.get_center())
-		np("row_on" if on or down(id) > 0.0 else "row", r)
-		pic("i_" + d.i, r.position + Vector2(19, r.size.y / 2.0), 20, RING[d.ring])
-		fit(d.t, r.position + Vector2(33, r.size.y / 2.0 + 5.2), 15, r.size.x - (41 if touch or not wide else 60))
-		if not touch and wide: tx(str(i + 1), Vector2(r.end.x - 10, r.position.y + 22), 12, SUB, 2)
-		end()
-		add_hot(id, r, func(): m.tap = ["move", i])
-	var kr: Rect2 = mr[-1]
-	var kid := "kz"
-	if m.full:
-		if last_over == kid and hover_moved: m.row = 2; m.cur = 0
-		pill(kid, "red", kr, "Kizuna Strike", "", 21, func(): m.tap = ["kizuna"], true)
-		var hw := tw("Kizuna Strike", 21) / 2.0
-		for sx in [-1, 1]: pic("i_knot", kr.get_center() + Vector2(sx * (hw + 26), 0), 24, GOLD, clock * 0.8 * sx)
-	else:
-		A = 0.8
-		pill(kid, "dim", kr, "Kizuna Strike", "knot", 17)
-		A = 1.0
 	# team, bag and run
 	var sm := [["team", "b_team", "Team"], ["bag", "b_bag", "Bag"], ["run", "b_run", "Run"]]
 	for i in 3:
-		var c := Vector2(W - 36, top + 24 + i * 54) if not wide else Vector2(W - 150 + i * 57, top + 26)
+		var c := Vector2(W - 36 - (2 - i) * 52, top + 86) if not wide else Vector2(W - 152 + i * 57, top + 24)
 		if m.row == 3 and m.cur == i and not touch: focus_ring(Rect2(c - Vector2.ONE * 26, Vector2.ONE * 52), 26)
 		round_btn("b3" + sm[i][0], sm[i][1], c, 21, func(): m.tap = [sm[i][0]], "", 4.0)
 		if wide: tx(sm[i][2], c + Vector2(0, 37), 12, CREAM, 1, tf, 1.6)
 	if m.note != "":
 		var w := tw(m.note, 14.5) + 30.0
-		var c := Vector2(W / 2.0, top + 26.0) if wide else Vector2(14.0 + w / 2.0, top + 98.0)
+		var c := Vector2(14.0 + w / 2.0, top + (78.0 if wide else 86.0))
 		draw_style(Rect2(c.x - w / 2.0, c.y - 13, w, 26), 13, Color(0.23, 0.13, 0.08, 0.78))
 		tx(m.note, c + Vector2(0, 5), 14.5, CREAM, 1)
 
 
-func draw_bond(sh: Rect2, B) -> void:
-	var r: Rect2
-	if wide:
-		r = Rect2(sh.position.x + 62, sh.position.y + 125, 144, 12)
-		tx("Bond", Vector2(sh.position.x + 19, r.position.y + 11), 14.5, RED)
-	else:
-		r = Rect2(62, sh.position.y + 42, W - 76, 13)
-		tx("Bond", Vector2(18, r.position.y + 12), 15.5, RED)
-	bar(r, B.bond_show / 100.0, Color("#f08040") if B.bond_show < 100 else Color("#ff9a3c").lerp(Color("#ffe27a"), 0.5 + 0.5 * sin(clock * 6.0)))
+# The bond fills this bar. When it is full, the bar becomes the Kizuna Strike button.
+func draw_bond(sh: Rect2, B, m) -> void:
+	var w := minf(sh.size.x - 20.0, 340.0) if wide else W - 28.0
+	var r := Rect2(W / 2.0 - w / 2.0, H - low - 44.0, w, 44.0)
+	if not wide: r.position.y += sh.position.y - battle_sheet().position.y
+	if B.bond >= 100 and m != null:
+		if last_over == "kz" and hover_moved: m.row = 2; m.cur = 0
+		pill("kz", "red", r, "Kizuna Strike", "", 21, func(): m.tap = ["kizuna"], true)
+		var hw := tw("Kizuna Strike", 21) / 2.0
+		for sx in [-1, 1]: pic("i_knot", r.get_center() + Vector2(sx * (hw + 26), 0), 24, GOLD, clock * 0.8 * sx)
+		return
+	var b := Rect2(r.position + Vector2(0, 7), Vector2(w, 30))
+	np("panel_s", b)
+	pic("i_knot", b.position + Vector2(20, 15), 18, RED)
+	var tl := tx("Bond", b.position + Vector2(34, 20.5), 15, RED)
+	bar(Rect2(b.position + Vector2(44 + tl, 9), Vector2(w - 58 - tl, 12)), B.bond_show / 100.0, Color("#f08040") if B.bond_show < 100 else Color("#ffb84a"))
 
 
 func focus_ring(r: Rect2, rad: float) -> void:
@@ -1178,6 +1589,7 @@ func _draw() -> void:
 		np("panel_s", Rect2(W - 14 - w, top, w, 38))
 		coin(int(game.G.mon), W - 28, top + 19, 17)
 	if game.summary != null: draw_summary()
+	if game.tale_card != null: draw_tale()
 	draw_ending()
 	if game.flash > 0:
 		draw_rect(Rect2(Vector2.ZERO, Vector2(W, H) * S), Color(1, 0.98, 0.92, minf(0.10 * game.flash, 0.6)))

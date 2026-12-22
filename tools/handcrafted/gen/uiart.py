@@ -1,6 +1,6 @@
 """The game's own interface art: panels, buttons, icons, items and logo, packed in one sheet. Drawn at 3x."""
 import sys,os,json,math,shutil
-G=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,G)
+G='/mnt/project-files/art-directions/source/gen'; sys.path.insert(0,G)
 import ui,skia,numpy as np
 from ui import C,P,lg,rr,poly,shade,panel,rbtn,T,FN
 OUT=os.path.expanduser('~/w/k2/proj/art/'); A=ui.S['A']; Q={}

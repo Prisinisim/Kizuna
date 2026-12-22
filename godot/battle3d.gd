@@ -4,7 +4,7 @@
 extends Node3D
 
 const ME := {"tall": [Vector3(-0.92, 0, 1.25), Vector3(0.86, 0, 1.35), Vector3(0.10, 0, -2.0)],
-	"wide": [Vector3(-2.30, 0, 0.55), Vector3(-0.72, 0, 1.00), Vector3(1.95, 0, -1.75)]}
+	"wide": [Vector3(-1.75, 0, 0.45), Vector3(-0.42, 0, 1.05), Vector3(1.40, 0, -1.55)]}
 const C := {"fire": Color(1.0, 0.56, 0.16), "water": Color(0.36, 0.72, 1.0), "wind": Color(0.55, 0.95, 0.72), "earth": Color(0.80, 0.60, 0.38), "sky": Color(0.75, 0.62, 1.0)}
 # mood, sky colours, how high the hills stand, ground picture, grass colour
 const SETS := {
@@ -261,10 +261,11 @@ func act_fight(B, dt: float, wide: bool) -> void:
 		holder.add_child(foe)
 		foe.position = sp[2]
 	var pid: String = B.party[B.me].id
-	if pid != pal_id:
+	var form: String = game.tales.form(B.party[B.me])
+	if pid + form != pal_id:
 		if pal: pal.queue_free()
-		pal_id = pid
-		pal = Actor.new().setup(pid, 0.95, shells())
+		pal_id = pid + form
+		pal = Actor.new().setup(pid, 0.95, shells()).dress(form)
 		holder.add_child(pal)
 	# where everyone stands: the numbers in B come from the grid the rules use
 	var fwd: Vector3 = (sp[2] - sp[0])
@@ -274,7 +275,7 @@ func act_fight(B, dt: float, wide: bool) -> void:
 	place(sam, sp[0] + Vector3(-1, 0, 0.25) * (4.0 - B.sam_x) / 44.0 * 3.0 + fwd * B.sam_lunge * 0.16, sp[2], B.sam_act if B.has("sam_act") else "", dt)
 	if B.has("sam_act") and B.sam_act != "": B.sam_act = ""
 	var go: Vector3 = Vector3(-1, 0, 0.5) if wide else Vector3(1, 0, 0.35)
-	place(pal, sp[1] + go * (40.0 - B.me_x) / 90.0 * 3.6 + (sp[2] - sp[1]).normalized() * B.me_lunge * 0.17, sp[2], B.me_act, dt)
+	place(pal, sp[1] + go * (40.0 - B.me_x) / 90.0 * 3.6 + (sp[2] - sp[1]).normalized() * B.me_lunge * 0.17, sp[2] if B.focus < 0.3 else cam.position, B.me_act, dt)
 	B.me_act = ""
 	var tgt: Vector3 = (sp[0] + sp[1]) * 0.5
 	if B.fx != null and B.fx.from == "foe": tgt = sp[0] if B.fx.to == "sam" else sp[1]
@@ -291,10 +292,31 @@ func act_fight(B, dt: float, wide: bool) -> void:
 		flashes[k[0]] = on
 		var c := Color(1, 1, 1, 0)
 		if on and int(game.frame / 4) % 2 == 0: c = Color(1.0, 0.86, 0.80, 0.62)
+		if k[0] == "me" and B.glow > 0.0: c = Color(1.0, 0.98, 0.90, B.glow)
 		k[1].set_flash(c)
+	fx.tale(pal, 2.0)
+	if B.tale_col != null: growing(B)
 	shake = lerpf(shake, 1.0 if B.shake > 0 else 0.0, 1.0 - exp(-dt * 16.0))
 	if B.fx != null: fly(B, dt)
 	else: seen_fx = null
+
+
+# Light gathers around a spirit as its tale takes shape, then bursts.
+func growing(B) -> void:
+	var at := pal.position + Vector3(0, pal.tall * 0.5, 0)
+	var c: Color = B.tale_col.lerp(Color(1, 0.9, 0.6), 0.35)
+	if B.burst:
+		B.burst = false
+		fx.burst(at + (cam.position - at).normalized() * 0.4, c, 26, 3.6)
+		for i in 3: fx.add({"p": at, "wait": i * 0.12, "life": 0.7, "s": 0.6, "s1": 3.4 + i, "c": c, "k": Fx.HALO, "a": 0.7})
+		for i in 14:
+			var a := i / 14.0 * TAU
+			fx.add({"p": at + Vector3(cos(a), 0, sin(a)) * 0.4, "v": Vector3(cos(a) * 1.3, randf_range(1.2, 2.4), sin(a) * 1.3), "g": 2.0, "life": 1.2, "s": 0.26, "s1": 0.05, "c": c, "k": Fx.STAR, "a": 0.8, "spin": 3.0})
+	elif B.glow > 0.02 and game.tale_card == null:
+		for i in 2:
+			var a := clock * 7.0 + i * PI + randf() * 0.4
+			var r: float = 1.1 - 0.7 * B.glow
+			fx.add({"p": pal.position + Vector3(cos(a) * r, randf_range(0.0, pal.tall + 0.2), sin(a) * r), "v": Vector3(-sin(a), 0.5, cos(a)) * 0.9, "life": 0.55, "s": 0.26, "s1": 0.05, "c": c, "k": Fx.STAR if randf() < 0.5 else Fx.GLOW, "a": 0.8})
 
 
 func foe_size(id: String) -> float:
@@ -404,10 +426,16 @@ func frame_cam(title: bool, wide: bool, vp: Vector2, _dt: float) -> void:
 			pos = Vector3(0.05, 1.20, 7.4); to = Vector3(0.05, 1.86, 0.0)
 			fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(12.6)) / asp))
 	elif wide:
-		pos = Vector3(-1.0, 2.35, 6.6); to = Vector3(0.0, 0.16, -0.6); fov = 37.0
+		pos = Vector3(-0.8, 2.5, 7.4); to = Vector3(-0.08, 0.44, -0.6); fov = 36.0
 	else:
 		pos = Vector3(0.0, 2.55, 6.0); to = Vector3(0.0, 0.32 - (0.714 - crop) * 6.0, -0.4)
 		fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(17.9)) / asp))
+	if not title and game.B != null and game.B.focus > 0.0 and pal:   # close on your spirit
+		var u: float = smoothstep(0.0, 1.0, game.B.focus)
+		var p := pal.position
+		var d := (pal.tall * 0.5 + 0.55) * (3.6 if wide else 4.4) * 34.0 / fov
+		pos = pos.lerp(p + Vector3(-0.10 * d, 0.42 * d * 0.5, d), u)
+		to = to.lerp(p + Vector3(0, pal.tall * 0.5 - d * tan(deg_to_rad(fov) / 2.0) * 0.36, 0), u)
 	pos.x += sin(clock * 0.25) * 0.10
 	pos.y += sin(clock * 0.21 + 1.0) * 0.05
 	if shake > 0.02 and not title:

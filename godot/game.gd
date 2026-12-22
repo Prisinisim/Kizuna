@@ -19,6 +19,10 @@ const RING_COLORS := {
 }
 
 var D: Dictionary = Data.DATA
+var guide               # knows the way: guide.gd
+var tales               # how spirits grow: tales.gd
+var tale_card = null    # a page of a spirit's tale {s, head, big, verse, foot, form, born}
+var show_way := true    # the arrow on the ground
 var TID := {}          # tile name -> logical id
 
 # input
@@ -72,6 +76,9 @@ var busy := false      # a scene is playing; wild spirits hold still
 func _ready() -> void:
 	for i in D.tiles.size():
 		TID[D.tiles[i]] = i
+	guide = load("res://guide.gd").new(self)
+	tales = load("res://tales.gd").new()
+	tales.g = self
 	_load_settings()
 	snd = preload("res://sound.gd").new()
 	add_child(snd)
@@ -285,7 +292,7 @@ func yes_no(question: String, yes := "Yes", no := "No") -> bool:
 # ------------------------------------------------------------------ rows for the menus
 func spirit_row(sp: Dictionary) -> Dictionary:
 	return {"who": sp.id, "t": nice(name_of(sp)), "lv": int(sp.lv), "hp": int(sp.hp), "max": max_hp(sp),
-		"ring": SP(sp.id).ring, "dim": sp.hp <= 0}
+		"ring": SP(sp.id).ring, "dim": sp.hp <= 0, "form": tales.form(sp)}
 
 
 func you_row() -> Dictionary:
@@ -318,7 +325,8 @@ func stat_of(s: Dictionary, k: String) -> int:
 	var bl := bond_level(s)
 	if bl > 0:
 		v = int(floor(v * (1.0 + BOND_BOOST * bl)))
-	return v
+	var tb_: float = tales.boost(s, k)
+	return v if tb_ == 1.0 else int(ceil(v * tb_))
 
 
 # A spirit's bond grows as you fight together and share food. Each level makes it stronger.
@@ -385,7 +393,7 @@ func power_of(s: Dictionary) -> int:
 func fresh_flags(intro_done: bool) -> Dictionary:
 	return {"chests": {}, "cleared": {}, "guardians": {}, "kaito_beaten": false, "shard": false,
 		"intro_done": intro_done, "respawn": [D.start_area, int(D.start.x), int(D.start.y)],
-		"beaten": {}, "crests": {}, "shards": {}, "visited": [D.start_area], "story_done": false}
+		"beaten": {}, "crests": {}, "shards": {}, "visited": [D.start_area], "story_done": false, "seen": {}, "friends": {}, "lands": {D.start_area: true}}
 
 
 func new_game() -> void:
@@ -416,6 +424,7 @@ func _fix_spirit(s: Dictionary) -> void:
 	for k in ["lv", "exp", "hp"]:
 		s[k] = int(s[k])
 	s.bp = int(s.get("bp", 0))
+	tales.fix(s)
 
 
 func load_game() -> bool:
@@ -444,6 +453,14 @@ func load_game() -> bool:
 	for k in fresh:
 		if not G.flags.has(k):
 			G.flags[k] = fresh[k]
+	for s in G.party + G.storage:   # saves from before the spirit book and the map
+		G.flags.seen[s.id] = true
+		G.flags.friends[s.id] = true
+	for gid in G.flags.guardians:
+		for a in D.areas:
+			for n in D.areas[a].npcs:
+				if n.id == gid:
+					G.flags.lands[a] = true
 	# saves from chapter 1 had one map; their places now belong to KOMORI
 	if not G.has("area") or not D.areas.has(G.area):
 		G.area = D.start_area
@@ -479,6 +496,7 @@ func _load_settings() -> void:
 		var p = JSON.parse_string(f.get_as_text())
 		if p is Dictionary:
 			fast_text = bool(p.get("fast_text", false))
+			show_way = bool(p.get("show_way", true))
 			music_level = int(p.get("music", 7))
 			sound_level = int(p.get("sound", 7))
 			picture = int(p.get("picture", -1))
@@ -487,7 +505,7 @@ func _load_settings() -> void:
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"fast_text": fast_text, "music": music_level, "sound": sound_level, "picture": picture}))
+		f.store_string(JSON.stringify({"fast_text": fast_text, "show_way": show_way, "music": music_level, "sound": sound_level, "picture": picture}))
 
 
 # ------------------------------------------------------------------ world
@@ -520,7 +538,7 @@ func setup_world() -> void:
 		var parts: PackedStringArray = key.trim_prefix(pre).split(",")
 		var cx := int(parts[0])
 		var cy := int(parts[1])
-		world.map[cy][cx] = TID.stones if world.map[cy][cx] == TID.deepwater else TID.grass
+		world.map[cy][cx] = _under(cx, cy)
 	for n in world.npcs:
 		if G.flags.guardians.has(n.id):
 			n.hidden = true
@@ -718,6 +736,10 @@ func world_loop() -> void:
 		if is_pressed("bag"):
 			await bag_view(false)
 			card = null
+			continue
+		if is_pressed("map"):
+			goal = []
+			await map_view()
 			continue
 		if is_pressed("a"):
 			goal = []
@@ -1024,20 +1046,7 @@ func action_name() -> String:
 
 # The line under the place's name: what the story asks of you next.
 func objective() -> String:
-	var f: Dictionary = G.flags
-	if not f.intro_done:
-		return "The shrine is on fire!"
-	if f.story_done:
-		return "Befriend the calmed spirits"
-	if not f.kaito_beaten:
-		return "Follow Kaito north to the isle"
-	if shards_count() >= 5:
-		return "Take the shards to the Shrine Isle"
-	var road := ["tsurugi", "hotaru", "kawase", "fuuga", "tenku"]
-	for t in road:
-		if not f.crests.has(t):
-			return "Win the crest of " + t.capitalize()
-	return "Find the five ring shards"
+	return guide.quest().text
 
 
 # ------------------------------------------------------------------ places and flags
@@ -1086,6 +1095,7 @@ func change_area(to: String, x: int, y: int, facing: String) -> void:
 	G.area = to
 	G.player = {"x": x, "y": y, "facing": facing}
 	setup_world()
+	G.flags.lands[to] = true
 	var town: String = world.def.get("town", "")
 	if town != "" and not world.indoor and not (town in G.flags.visited):
 		G.flags.visited.append(town)
@@ -1398,6 +1408,19 @@ func roam_battle(n: Dictionary) -> void:
 	busy = false
 
 
+# What is left when something is cleared away: the road, if a road runs through.
+func _under(x: int, y: int) -> int:
+	if world.map[y][x] == TID.deepwater:
+		return TID.stones
+	for d in [Vector2i(0, -1), Vector2i(0, 1)]:
+		var c: Vector2i = Vector2i(x, y) + d
+		while c.y >= 0 and c.y < world.h and world.map[c.y][c.x] in [TID.boulder, TID.bramble, TID.mist]:
+			c += d
+		if c.y >= 0 and c.y < world.h and world.map[c.y][c.x] == TID.path:
+			return TID.path
+	return TID.grass
+
+
 # Spirits help on the road: each ring clears one kind of obstacle.
 func field_ring(tname: String) -> String:
 	for r in D.field:
@@ -1415,7 +1438,9 @@ func field_use(fx: int, fy: int, tname: String) -> void:
 			helper = s
 			break
 	if helper == null:
-		await say(f.hint)
+		var more: Array = {"bramble": ["g_hinoko", "One waits in Ash Hollow, west of Route 1."], "boulder": ["g_tsuchimaru", "One waits in Mossy Quarry, east of the Bamboo Grove."],
+			"deepwater": ["g_kappachi", "One waits in Kappa Pond, west of the Bamboo Grove."], "mist": ["g_takosuzume", "One waits on the road to Tsurugi Town."]}[tname]
+		await say([f.hint, more[1]] if not G.flags.guardians.has(more[0]) else [f.hint])
 		return
 	var cells := []
 	var seen := {Vector2i(fx, fy): true}
@@ -1432,7 +1457,7 @@ func field_use(fx: int, fy: int, tname: String) -> void:
 	sfx("heal")
 	await wait(40)
 	for c in cells:
-		world.map[c.y][c.x] = TID.stones if tname == "deepwater" else TID.grass
+		world.map[c.y][c.x] = _under(c.x, c.y)
 		G.flags.cleared["%s:%d,%d" % [world.area, c.x, c.y]] = true
 	flash = 4
 	await wait(30)
@@ -1493,6 +1518,8 @@ func open_chest(x: int, y: int) -> void:
 
 
 func add_spirit(s: Dictionary) -> void:
+	G.flags.seen[s.id] = true
+	G.flags.friends[s.id] = true
 	s.hp = max_hp(s)
 	if G.party.size() < 6:
 		G.party.append(s)
@@ -1515,7 +1542,19 @@ func guardian_event(n: Dictionary) -> void:
 		await say([name_of(foe) + " joined you!", "It can help on the road: it " + f.use.trim_suffix("!") + "."])
 	else:
 		await say([name_of(foe) + " joined you!", "It stays close, watching the sky."])
-	if not (foe in G.party):
+	if not (foe in G.party):   # guardians open trails, so make it easy to keep this one beside you
+		if await yes_no("Your team is full. Should " + name_of(foe) + " walk with you now?", "Yes, swap", "Not now"):
+			var rows := []
+			for s in G.party:
+				rows.append(spirit_row(s))
+			var c := await choose(rows, {"kind": "list", "title": "Who rests instead?", "rows": rows})
+			card = null
+			if c >= 0:
+				G.storage.erase(foe)
+				G.storage.append(G.party[c])
+				await say(name_of(G.party[c]) + " went to rest at the spirit onsen.")
+				G.party[c] = foe
+				return
 		await say(name_of(foe) + " went to the SPIRIT BOX. Visit any SPIRIT ONSEN to swap.")
 
 
@@ -1647,14 +1686,21 @@ func pause_menu() -> void:
 	var cur := 0
 	goal = []
 	while true:
-		var c := await choose(["TEAM", "BAG", "GEAR", "SAVE", "OPTIONS", "EXIT"], {"kind": "pause", "start": cur, "title": "Menu", "mon": true, "rows": [
-			{"t": "Team", "i": "team", "c": "red"}, {"t": "Bag", "i": "bag", "c": "gold"}, {"t": "Gear", "i": "armor", "c": "blue"},
-			{"t": "Save", "i": "book", "c": "wind"}, {"t": "Options", "i": "cog", "c": "sky"}, {"t": "Back to the road", "i": "back", "c": "earth"}]})
+		var c := await choose(["TEAM", "BAG", "GEAR", "SAVE", "OPTIONS", "EXIT", "MAP", "BOOK"], {"kind": "pause", "start": cur, "title": "Menu", "mon": true, "cols": 2, "rows": [
+			{"t": "Team", "i": "team", "c": "red"}, {"t": "Map", "i": "map", "c": "wind"}, {"t": "Bag", "i": "bag", "c": "gold"}, {"t": "Spirit book", "i": "book", "c": "red"},
+			{"t": "Gear", "i": "armor", "c": "blue"}, {"t": "Save", "i": "check", "c": "wind"}, {"t": "Options", "i": "cog", "c": "sky"}, {"t": "Back", "i": "back", "c": "earth"}]})
+		var at_row := c
+		if c >= 0:
+			c = [0, 6, 1, 7, 2, 3, 4, 5][c]
 		if c < 0 or c == 5:
 			break
-		cur = c
+		cur = at_row
 		if c == 0:
 			await team_view()
+		elif c == 6:
+			await map_view()
+		elif c == 7:
+			await book_view()
 		elif c == 1:
 			await bag_view(false)
 		elif c == 2:
@@ -1668,6 +1714,55 @@ func pause_menu() -> void:
 			await options_menu()
 		card = null
 	card = null
+
+
+# Lands you have set foot in show on the map.
+func been(a: String) -> bool:
+	return G.flags.lands.has(a) or a == G.area or a in G.flags.visited
+
+
+# A menu the ui draws itself: arrows and taps move the choice, b closes it.
+func browse(m: Dictionary) -> void:
+	m.merge({"rows": [], "cols": 1, "cur": 0, "cancel": true, "mon": false, "note": "", "pick": -1, "scroll": 0.0, "born": frame, "look": -1})
+	menus.append(m)
+	sfx("select")
+	while true:
+		await tick
+		if menus[-1] != m:
+			continue
+		var n: int = m.items.size()
+		var was: int = m.cur
+		if is_pressed("up") and m.cur - m.cols >= 0:
+			m.cur -= m.cols
+		if is_pressed("down") and m.cur + m.cols < n:
+			m.cur += m.cols
+		if is_pressed("left") and m.cur > 0:
+			m.cur -= 1
+		if is_pressed("right") and m.cur < n - 1:
+			m.cur += 1
+		if m.pick >= 0:
+			m.cur = m.pick
+			m.pick = -1
+		if m.cur != was:
+			sfx("blip")
+		if any_pressed(["b", "a", "start", "map"]):
+			sfx("blip")
+			break
+	menus.erase(m)
+
+
+func map_view() -> void:
+	var lands := []
+	for a in guide.LANDS:
+		lands.append(a)
+		if a == D.start_area:
+			lands.append_array(guide.HOLLOWS)
+	var at: int = lands.find(str(world.area).split("_")[0]) if world.indoor else lands.find(world.area)
+	await browse({"kind": "map", "title": "Map", "items": lands, "lands": lands, "cur": maxi(at, 0), "cols": 1 if ui.wide else 3})
+
+
+func book_view() -> void:
+	await browse({"kind": "book", "title": "Spirit book", "items": D.spirit_order, "cols": 4 if ui.wide else 5})
 
 
 func team_view() -> void:
@@ -1854,13 +1949,14 @@ func options_menu() -> void:
 	while true:
 		m.rows = [{"t": "Music", "i": "note", "c": "blue", "v": music_level}, {"t": "Sound", "i": "sound", "c": "gold", "v": sound_level},
 			{"t": "Text speed", "i": "talk", "c": "red", "right": "Fast" if fast_text else "Normal"},
-			{"t": "Picture", "i": "flame", "c": "wind", "right": ["Smooth", "Balanced", "Best"][ui.quality]}, {"t": "Done", "i": "check", "c": "sky"}]
+			{"t": "Picture", "i": "flame", "c": "wind", "right": ["Smooth", "Balanced", "Best"][ui.quality]},
+			{"t": "Guide arrow", "i": "map", "c": "gold", "right": "On" if show_way else "Off"}, {"t": "Done", "i": "check", "c": "sky"}]
 		m.items = m.rows
 		await tick
 		var before: int = m.cur
 		if is_pressed("up") and m.cur > 0:
 			m.cur -= 1
-		if is_pressed("down") and m.cur < 4:
+		if is_pressed("down") and m.cur < 5:
 			m.cur += 1
 		if m.cur != before:
 			sfx("blip")
@@ -1870,7 +1966,7 @@ func options_menu() -> void:
 			step = -1
 		elif is_pressed("right"):
 			step = 1
-		elif is_pressed("a") and m.cur < 4:
+		elif is_pressed("a") and m.cur < 5:
 			step = 1
 			tap = true
 		if m.pick >= 0:
@@ -1883,13 +1979,13 @@ func options_menu() -> void:
 				snd.set_levels(music_level, sound_level)
 				sfx("blip")
 				_save_settings()
-			elif m.cur == 4:
+			elif m.cur == 5:
 				sfx("select")
 				break
 			else:
 				step = 1
 				tap = true
-		if step != 0 and m.cur < 4:
+		if step != 0 and m.cur < 5:
 			if m.cur == 0:
 				music_level = clampi(music_level + step, 0, 10) if not tap else (music_level + 1) % 11
 			elif m.cur == 1:
@@ -1898,10 +1994,12 @@ func options_menu() -> void:
 				fast_text = not fast_text
 			elif m.cur == 3:
 				ui.set_quality((ui.quality + step + 3) % 3)
+			elif m.cur == 4:
+				show_way = not show_way
 			snd.set_levels(music_level, sound_level)
 			sfx("blip")
 			_save_settings()
-		if is_pressed("b") or (is_pressed("a") and m.cur == 4):
+		if is_pressed("b") or (is_pressed("a") and m.cur == 5):
 			sfx("select")
 			break
 	menus.erase(m)
@@ -2253,8 +2351,11 @@ func battle(opts: Dictionary) -> String:
 		"sam_hp": float(G.sam.hp), "bond": 0, "bond_show": 0.0, "bond_told": false,
 		"aim": "spirit", "show_aim": false, "turn": 0,
 		"last_row": 1, "last_move": 0, "last_stance": 0, "fx": null, "me_act": "", "sam_act": "", "foe_act": "", "sam_guard": false, "area": "", "foe_blink": false, "me_blink": false, "sam_blink": false,
+		"focus": 0.0, "glow": 0.0, "tale_col": null, "burst": false, "lure": false,
 		"shake": 0, "foe_lunge": 0, "me_lunge": 0, "sam_lunge": 0, "foe_sink": 0, "me_sink": 0,
 	}
+	for t in team:
+		G.flags.seen[t.id] = true
 	B.area = "shrine" if kind == "boss" else str(G.get("area", D.start_area))
 	var bl0 := bond_level(G.party[first])
 	B.bond = bl0 * 4
@@ -2295,6 +2396,8 @@ func battle(opts: Dictionary) -> String:
 	elif result == "win" and kind == "guardian":
 		await calm_up()
 		await say("The Blight fades from " + name_of(B.enemy) + ". Its eyes clear.")
+	if result == "win":
+		await tales.after_battle()
 	for i in 16:
 		fade = (i + 1) / 16.0
 		await tick
@@ -2344,6 +2447,9 @@ func pick_aim() -> void:
 	B.aim = "you" if randf() < p else "spirit"
 	if B.kind == "intro":
 		B.aim = "you" if B.turn == 1 else "spirit"
+	if B.lure:   # a trickster has its eye
+		B.aim = "you"
+		B.lure = false
 
 
 func aim_line() -> String:
@@ -2378,21 +2484,39 @@ func choose_action() -> Dictionary:
 				continue
 			var n: int = [3, me.moves.size(), 1 if full else 0, 3][m.row]
 			var b0 := [m.row, m.cur, m.stance]
-			if is_pressed("up") or is_pressed("down"):
-				var step := -1 if is_pressed("up") else 1
-				if m.row == 1 and me.moves.size() == 4 and ui.move_cols() == 2 and m.cur + step * 2 >= 0 and m.cur + step * 2 < 4:
-					m.cur += step * 2
-				else:
-					var r: int = m.row + step
-					if r == 2 and not full:
-						r += step
-					if r >= 0 and r <= 3:
-						m.row = r
-						m.cur = [m.stance, min(B.last_move, me.moves.size() - 1), 0, 0][r]
-			elif is_pressed("left") and m.cur > 0:
-				m.cur -= 1
-			elif is_pressed("right") and m.cur < n - 1:
-				m.cur += 1
+			var last: int = min(B.last_move, me.moves.size() - 1)
+			match m.row:
+				0, 1:   # the two columns: up and down inside one, left and right between them
+					if is_pressed("up"):
+						if m.cur > 0: m.cur -= 1
+						else:
+							m.row = 3
+							m.cur = 0
+					elif is_pressed("down"):
+						if m.cur < n - 1: m.cur += 1
+						elif full:
+							m.row = 2
+							m.cur = 0
+					elif is_pressed("left") and m.row == 1:
+						m.row = 0
+						m.cur = m.stance
+						b0[0] = 0
+					elif is_pressed("right") and m.row == 0:
+						m.row = 1
+						m.cur = last
+				2:
+					if is_pressed("up") or is_pressed("right"):
+						m.row = 1
+						m.cur = me.moves.size() - 1
+					elif is_pressed("left"):
+						m.row = 0
+						m.cur = m.stance
+				3:
+					if is_pressed("left") and m.cur > 0: m.cur -= 1
+					elif is_pressed("right") and m.cur < 2: m.cur += 1
+					elif is_pressed("down"):
+						m.row = 1
+						m.cur = 0
 			if m.row == 0 and b0[0] == 0:
 				m.stance = m.cur
 			if is_pressed("select"):
@@ -2407,7 +2531,7 @@ func choose_action() -> Dictionary:
 					0:
 						m.stance = m.cur
 						m.row = 1
-						m.cur = min(B.last_move, me.moves.size() - 1)
+						m.cur = last
 					1: go = ["move", m.cur]
 					2: go = ["kizuna"]
 					3: go = [["team"], ["bag"], ["run"]][m.cur]
@@ -2578,6 +2702,21 @@ func my_attack(move_id: String) -> void:
 		await say("It's very strong!")
 	elif mult < 1:
 		await say("It's not very strong...")
+	match mv.get("tale", ""):
+		"tale_guardian":
+			B.fx = {"id": "up", "ring": mv.ring, "from": "me", "to": "sam", "start": frame, "len": 30}
+			sfx("heal")
+			await wait(30)
+			B.fx = null
+			me.hp = mini(max_hp(me), int(me.hp) + max_hp(me) / 5)
+			G.sam.hp = mini(sam_max(), int(G.sam.hp) + sam_max() / 5)
+			await animate_hp("me")
+			await animate_hp("sam")
+			await say("Its warmth mends you both.")
+		"tale_trickster":
+			if B.enemy.hp > 0:
+				B.lure = true
+				await say(foe_label() + " is dizzy. It will come for YOU next!")
 	if not kizuna:
 		await add_bond(20)
 
@@ -2590,6 +2729,16 @@ func sam_strike() -> void:
 	var dmg := strike_power() * (0.9 + randf() * 0.2)
 	await hit_foe(max(1, int(round(dmg))), false)
 	await add_bond(15)
+	var me: Dictionary = B.party[B.me]
+	if B.enemy.hp <= 0:
+		tales.finished()
+	elif tales.form(me) == "wildfire" and randf() < 0.35:
+		await say(name_of(me) + " blazes in beside your blade!")
+		await lunge("me")
+		var again := base_damage(me.lv, stat_of(me, "atk"), 35, stat_of(B.enemy, "def") * stage_mul(B.foe_stage.def))
+		await hit_foe(max(1, int(again)), true)
+		if B.enemy.hp <= 0:
+			tales.finished()
 
 
 func enemy_move() -> String:
@@ -2609,6 +2758,17 @@ func foe_attack(stance: String) -> void:
 	if int(mv.power) == 0:
 		await status_move(mv, "foe")
 		return
+	var lured := false
+	if stance == "counter" and B.aim == "spirit" and tales.form(me) == "trickster" and randf() < 0.5:
+		lured = true
+		B.aim = "you"
+		B.me_act = "cheer"
+		await say(name_of(me) + " skips aside and lures the blow to your blade!")
+	elif B.aim == "you" and not stance in ["guard", "counter"] and tales.form(me) == "guardian" and B.kind != "intro" and randf() < 0.35:
+		B.aim = "spirit"
+		stance = "leap"
+		B.me_lunge = 5
+		await say(name_of(me) + " leaps in front of you!")
 	if mid in ["headbutt", "moon_dash", "blight_fang"]:
 		await lunge("foe")
 	else:
@@ -2621,6 +2781,7 @@ func foe_attack(stance: String) -> void:
 			await say("You read the attack and counter!")
 			await lunge("sam")
 			await hit_foe(max(1, int(round(dmg * 0.6 + strike_power() * 1.5))), true)
+			tales.countered(lured)
 			await add_bond(25)
 			return
 		if stance == "guard":
@@ -2639,11 +2800,12 @@ func foe_attack(stance: String) -> void:
 		d2 *= 1.5
 	var mult := float(D.chart.get(mv.ring, {}).get(SP(me.id).ring, 1))
 	d2 *= mult * rnd
-	if stance == "guard":
+	if stance == "guard" or stance == "leap":
 		d2 *= 0.5
 	var di: int = max(1, int(floor(d2)))
 	me.hp = max(1 if B.kind == "intro" else 0, me.hp - di)
 	await blink("me_blink", mult > 1)
+	B.me_lunge = 0
 	await animate_hp("me")
 	if mult > 1:
 		await say("It's very strong!")
@@ -2651,6 +2813,7 @@ func foe_attack(stance: String) -> void:
 		await say("It's not very strong...")
 	if stance == "guard":
 		await say("You shielded " + name_of(me) + ".")
+		tales.shielded()
 		await add_bond(10)
 
 
@@ -2776,6 +2939,7 @@ func battle_turns() -> String:
 			r = await after_hit()
 		else:
 			B.show_aim = false
+			tales.chose(act.stance)
 			var me: Dictionary = B.party[B.me]
 			var ms := stat_of(me, "spd")
 			var fs := stat_of(B.enemy, "spd")
@@ -2896,8 +3060,14 @@ func move_row(id: String) -> Dictionary:
 	return {"t": nice(mv.name), "ring": mv.ring, "i": move_icon(id), "c": mv.ring, "right": "Power " + str(mv.power) if int(mv.power) > 0 else "Skill"}
 
 
+# How a technique's ring does against a spirit: 1 strong, -1 weak, 0 neither.
+func versus(ring: String, foe: String) -> int:
+	var k := float(D.chart.get(ring, {}).get(SP(foe).ring, 1))
+	return 1 if k > 1.0 else (-1 if k < 1.0 else 0)
+
+
 func move_icon(id: String) -> String:
-	return {"headbutt": "head", "foxfire": "flame", "glare": "focus", "focus": "focus", "harden": "shield", "starfall": "star", "moss_slam": "head", "blight_fang": "star", "kite_dive": "wind"}.get(id, ring_icon(D.moves[id].ring))
+	return {"headbutt": "head", "foxfire": "flame", "glare": "focus", "focus": "focus", "harden": "shield", "starfall": "star", "moss_slam": "head", "blight_fang": "star", "kite_dive": "wind"}.get(id, "shield" if id.begins_with("guardian_") else ("focus" if id.begins_with("trickster_") else ring_icon(D.moves[id].ring)))
 
 
 static func ring_icon(r: String) -> String:
@@ -2936,7 +3106,7 @@ func title_screen() -> String:
 		await tick
 	fade = 0.0
 	TITLE.items = []
-	await wait_press(["a", "start"])
+	await wait_press(["a", "b", "start"])
 	sfx("select")
 	while true:
 		var rows := [{"t": "New game", "i": "star", "c": "gold"}, {"t": "Options", "i": "cog", "c": "blue"}]
@@ -2986,7 +3156,7 @@ func intro() -> void:
 	flash = 10
 	sfx("catch")
 	await wait(20)
-	G.party.append(make_spirit(D.partner, int(D.partner_level)))
+	add_spirit(make_spirit(D.partner, int(D.partner_level)))
 	G.sam.hp = sam_max()
 	await say(["An amber fox leaps out of the flames!", "KOHAKU: Kon! Kon!"])
 	await battle({"enemy": make_spirit("chochinbo", 3), "kind": "intro"})
@@ -3021,6 +3191,19 @@ func intro() -> void:
 	await wait(20)
 
 
+# A save can stand where a new road sign is now: step to the nearest open square.
+func _find_feet() -> void:
+	if walkable(player.x, player.y):
+		return
+	for r in range(1, 12):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) == r and walkable(player.x + dx, player.y + dy):
+					player.x += dx
+					player.y += dy
+					return
+
+
 func main_loop() -> void:
 	await wait(10)
 	fade = 1.0
@@ -3033,6 +3216,7 @@ func main_loop() -> void:
 			save_game()
 		else:
 			setup_world()
+			_find_feet()
 		mode = "world"
 		bgm(region_music())
 		for i in 16:

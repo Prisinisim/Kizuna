@@ -13,12 +13,13 @@ const KEYMAP = {
 	KEY_Z: "a", KEY_SPACE: "a", KEY_J: "a",
 	KEY_X: "b", KEY_BACKSPACE: "b", KEY_K: "b",
 	KEY_ENTER: "start", KEY_KP_ENTER: "start", KEY_ESCAPE: "start",
-	KEY_TAB: "select", KEY_B: "bag", KEY_I: "bag",
+	KEY_TAB: "select", KEY_B: "bag", KEY_I: "bag", KEY_M: "map",
 	KEY_1: "k1", KEY_2: "k2", KEY_3: "k3", KEY_4: "k4",
 }
 const PIXELS := [650000.0, 1250000.0, 2600000.0]   # the most 3D dots drawn at each picture setting
 
 var game: Node
+var start_is := {}
 var ui: Node2D
 var stage: SubViewport
 var view: TextureRect
@@ -297,6 +298,9 @@ func _input(e: InputEvent) -> void:
 			game.running = e.pressed
 			return
 		var b: String = KEYMAP.get(e.physical_keycode, KEYMAP.get(e.keycode, ""))
+		if b == "start":   # Enter chooses and Escape goes back, unless you are walking around
+			if e.pressed: start_is[e.physical_keycode] = "start" if ui.world_open() else ("b" if KEY_ESCAPE in [e.physical_keycode, e.keycode] else "a")
+			b = start_is.get(e.physical_keycode, "start")
 		if b != "":
 			ui.touch = false
 			game.set_held(b, e.pressed)

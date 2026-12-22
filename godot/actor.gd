@@ -16,6 +16,9 @@ var mat: ShaderMaterial
 var fmat: ShaderMaterial
 var body: MeshInstance3D
 var fur: MultiMeshInstance3D
+var worn: MeshInstance3D   # what its tale has given it to wear
+var wmat: ShaderMaterial
+var form := ""
 var shadow: MeshInstance3D
 var joints := {}
 var rest := PackedVector3Array()
@@ -97,8 +100,25 @@ func setup(n: String, scale_to := 0.85, shells := 8) -> Actor:
 	return self
 
 
+# A spirit whose tale has taken shape: guardian, wildfire or trickster.
+const HUE := {"guardian": Color(0.90, 0.96, 1.12), "wildfire": Color(1.16, 0.84, 0.76), "trickster": Color(1.0, 0.95, 1.06)}
+func dress(f: String) -> Actor:
+	var m := get_mesh("w_%s_%s" % [who, f]) if f != "" else null
+	if m == null: return self
+	form = f
+	worn = MeshInstance3D.new()
+	worn.mesh = m
+	wmat = Look.model_mat()
+	worn.material_override = wmat
+	for k in ["rig", "jp", "par", "jq"]: wmat.set_shader_parameter(k, mat.get_shader_parameter(k))
+	body.add_child(worn)
+	set_tint(HUE[f])
+	return self
+
+
 func set_flash(c: Color) -> void:
 	mat.set_shader_parameter("flash", c)
+	if wmat: wmat.set_shader_parameter("flash", c)
 	if fmat: fmat.set_shader_parameter("flash", c)
 
 
@@ -284,6 +304,7 @@ func animate(dt: float) -> void:
 	body.rotation = Vector3(lean, yaw + twist, 0)
 	mat.set_shader_parameter("jq", q)
 	if fmat: fmat.set_shader_parameter("jq", q)
+	if wmat: wmat.set_shader_parameter("jq", q)
 	var bl := fmod(tt, 3.7 + 0.6 * sin(seed_t))
 	mat.set_shader_parameter("blink", 1.0 if act == "faint" else (clampf(1.0 - absf(bl - 0.09) / 0.09, 0.0, 1.0) if bl < 0.18 else 0.0))
 	shadow.material_override.set_shader_parameter("up", body.position.y)
