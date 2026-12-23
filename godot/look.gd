@@ -64,19 +64,27 @@ static func mat_for(n: String) -> ShaderMaterial:
 
 # the light of a place: day, golden evening, dusk, or the night of the attack
 const MOODS := {
-	"day": {"dir": Vector3(-0.50, 0.70, 0.52), "sun": Vector3(1.20, 1.05, 0.86), "sky": Vector3(0.56, 0.62, 0.74), "gnd": Vector3(0.44, 0.37, 0.28), "fog": Vector4(0.66, 0.80, 0.90, 0.0), "lamp": Vector4(0.10, 0.06, 0.02, 0.74)},
-	"golden": {"dir": Vector3(-0.62, 0.62, 0.48), "sun": Vector3(1.28, 0.86, 0.52), "sky": Vector3(0.54, 0.50, 0.62), "gnd": Vector3(0.46, 0.33, 0.25), "fog": Vector4(0.95, 0.70, 0.50, 0.004), "lamp": Vector4(1.15, 0.66, 0.28, 0.62)},
-	"dusk": {"dir": Vector3(-0.55, 0.62, 0.55), "sun": Vector3(0.86, 0.68, 0.80), "sky": Vector3(0.46, 0.46, 0.74), "gnd": Vector3(0.34, 0.28, 0.34), "fog": Vector4(0.60, 0.52, 0.78, 0.006), "lamp": Vector4(1.35, 0.82, 0.40, 0.55)},
+	"day": {"dir": Vector3(-0.50, 0.70, 0.52), "sun": Vector3(1.40, 1.23, 0.98), "sky": Vector3(0.50, 0.59, 0.76), "gnd": Vector3(0.46, 0.38, 0.27), "fog": Vector4(0.80, 0.88, 0.90, 0.006), "lamp": Vector4(0.10, 0.06, 0.02, 0.90)},
+	"golden": {"dir": Vector3(-0.62, 0.62, 0.48), "sun": Vector3(1.28, 0.86, 0.52), "sky": Vector3(0.54, 0.50, 0.62), "gnd": Vector3(0.46, 0.33, 0.25), "fog": Vector4(0.95, 0.70, 0.50, 0.004), "lamp": Vector4(1.15, 0.66, 0.28, 0.82)},
+	"dusk": {"dir": Vector3(-0.55, 0.62, 0.55), "sun": Vector3(0.86, 0.68, 0.80), "sky": Vector3(0.46, 0.46, 0.74), "gnd": Vector3(0.34, 0.28, 0.34), "fog": Vector4(0.60, 0.52, 0.78, 0.006), "lamp": Vector4(1.35, 0.82, 0.40, 0.78)},
 	"night": {"dir": Vector3(0.45, 0.72, 0.50), "sun": Vector3(0.30, 0.40, 0.66), "sky": Vector3(0.20, 0.25, 0.46), "gnd": Vector3(0.12, 0.12, 0.20), "fog": Vector4(0.10, 0.14, 0.28, 0.012), "lamp": Vector4(1.6, 0.90, 0.40, 0.60)},
-	"moon": {"dir": Vector3(0.45, 0.76, 0.46), "sun": Vector3(0.52, 0.66, 1.02), "sky": Vector3(0.36, 0.42, 0.74), "gnd": Vector3(0.20, 0.22, 0.34), "fog": Vector4(0.20, 0.28, 0.52, 0.010), "lamp": Vector4(1.5, 0.95, 0.50, 0.60)},
+	"moon": {"dir": Vector3(0.45, 0.76, 0.46), "sun": Vector3(0.52, 0.66, 1.02), "sky": Vector3(0.36, 0.42, 0.74), "gnd": Vector3(0.20, 0.22, 0.34), "fog": Vector4(0.20, 0.28, 0.52, 0.010), "lamp": Vector4(1.5, 0.95, 0.50, 0.78)},
 	"room": {"dir": Vector3(-0.42, 0.78, 0.46), "sun": Vector3(0.84, 0.70, 0.54), "sky": Vector3(0.62, 0.56, 0.52), "gnd": Vector3(0.42, 0.33, 0.25), "fog": Vector4(0.2, 0.15, 0.1, 0.0), "lamp": Vector4(0.9, 0.58, 0.28, 0.45)},
 }
 static func mood(n: String) -> void:
+	now = n
 	var m: Dictionary = MOODS[n]
 	g("sun_dir", m.dir.normalized()); g("sun_col", m.sun); g("sky_col", m.sky); g("gnd_col", m.gnd); g("fog_col", m.fog); g("lamp_col", m.lamp)
 	g("key_pos", Vector3(0, 9, 0)); g("key_col", Vector3.ZERO)
-static func ground_map(t: Texture2D, rect: Rect2) -> void:
-	keep = [t]
+# the way shade falls on each map is painted in: how far it drifts for every step of height
+const BAKED := {"day": Vector3(-0.50, 0.70, 0.52), "golden": Vector3(-0.62, 0.60, 0.48), "dusk": Vector3(-0.55, 0.62, 0.55), "night": Vector3(-0.50, 0.70, 0.52), "moon": Vector3(0.45, 0.76, 0.46)}
+const CLOUDS := {"day": 0.20, "golden": 0.24, "dusk": 0.20}
+static var now := "day"
+static func ground_map(t: Texture2D, rect: Rect2, s: Texture2D = null) -> void:
+	keep = [t, s]
+	var d: Vector3 = BAKED.get(now, BAKED.day)
+	g("slope", Vector4(-d.x / d.y * 0.8, -d.z / d.y * 0.8, 1.0 if s else 0.0, CLOUDS.get(now, 0.0)))
+	if s: g("smap", s.get_rid()); g("smap_rect", Vector4(rect.position.x, rect.position.y, 1.0 / rect.size.x, 1.0 / rect.size.y))
 	g("lmap", t.get_rid()); g("lmap_rect", Vector4(rect.position.x, rect.position.y, 1.0 / rect.size.x, 1.0 / rect.size.y))
 static func no_map() -> void:
 	var im := Image.create(4, 4, false, Image.FORMAT_RGBA8)

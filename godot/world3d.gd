@@ -34,6 +34,7 @@ var pal_sink := 0.0
 var ground_mat: ShaderMaterial
 var mood := ""
 var lmap: Texture2D
+var smap: Texture2D
 var lrect := Rect2()
 var wide := 8.0           # how many cells fit across the screen
 var quality := 2          # 0 low, 1 middle, 2 high
@@ -169,7 +170,8 @@ func build_land() -> void:
 	var pad: int = data.pad
 	lmap = load("res://world/%s.png" % area)
 	lrect = Rect2(-pad, -pad, w + pad * 2, h + pad * 2)
-	Look.ground_map(lmap, lrect)
+	smap = load("res://world/%s_s.png" % area)
+	Look.ground_map(lmap, lrect, smap)
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(w + pad * 2, h + pad * 2)
 	var gr := MeshInstance3D.new()
@@ -184,6 +186,8 @@ func build_land() -> void:
 	ground_mat.set_shader_parameter("wild", wild_map(w, h))
 	ground_mat.set_shader_parameter("wild_rect", Vector4(-1, -1, 1.0 / (w + 2), 1.0 / (h + 2)))
 	gr.material_override = ground_mat
+	gr.layers = 2
+	_find_water(w, h)
 	gr.position = Vector3(w / 2.0, 0, h / 2.0)
 	holder.add_child(gr)
 	# everything that never moves
@@ -192,7 +196,7 @@ func build_land() -> void:
 		for it in data.items[n]:
 			var key := Vector2i(floori(it[0] / CH), floori(it[1] / CH))
 			if not sq.has(key): sq[key] = [[], []]
-			sq[key][0].append(Transform3D(Basis(Vector3.UP, it[2]).scaled(Vector3.ONE * it[3]), Vector3(it[0], 0, it[1])))
+			sq[key][0].append(Transform3D(Basis(Vector3.UP, deg_to_rad(it[2])).scaled(Vector3.ONE * it[3]), Vector3(it[0], 0, it[1])))
 			sq[key][1].append(Color(it[4], it[5], it[6]))
 		for key in sq:
 			batch(holder, n, sq[key][0], sq[key][1])
@@ -204,11 +208,14 @@ func build_land() -> void:
 			var hs := hash2(x, y)
 			match t:
 				"chest", "chest_open":
+					_rest(c, 0.36, 0.62)
 					things[Vector2i(x, y)] = {"chest": prop(holder, "chest", c), "chest_open": prop(holder, "chest_open", c)}
 				"bramble":
 					things[Vector2i(x, y)] = {"bramble": prop(holder, "bramble", c, (hs % 4) * PI / 2)}
 				"boulder":
-					things[Vector2i(x, y)] = {"boulder": prop(holder, "boulder", c, hs * 0.0063)}
+					var b := prop(holder, "boulder", c, hs * 0.0063)
+					_rest(c, 0.42, 0.80).reparent(b)
+					things[Vector2i(x, y)] = {"boulder": b}
 				"veil":
 					veils[Vector2i(x, y)] = _veil(c, hs)
 				"mist":
@@ -258,6 +265,79 @@ func wild_map(w: int, h: int) -> ImageTexture:
 	return ImageTexture.create_from_image(im)
 
 
+# ------------------------------------------------------------------ the water's mirror
+# Where there is water in view, the place is drawn once more upside down and laid into it.
+var mirror: SubViewport
+var mcam: Camera3D
+var waters := []
+var mirror_on := 0.0
+var mirror_odd := false
+
+func _find_water(w: int, h: int) -> void:
+	waters = []
+	mirror_on = 0.0
+	var im := lmap.get_image()
+	if im.is_compressed(): im.decompress()
+	for y in range(0, h, 2):
+		for x in range(0, w, 2):
+			var p := (Vector2(x + 1, y + 1) - lrect.position) / lrect.size * Vector2(im.get_size())
+			if im.get_pixel(clampi(int(p.x), 0, im.get_width() - 1), clampi(int(p.y), 0, im.get_height() - 1)).g > 0.52: waters.append(Vector2(x + 1, y + 1))
+
+
+func _mirror(dt: float) -> void:
+	if mirror == null:
+		mirror = SubViewport.new()
+		mirror.world_3d = get_viewport().find_world_3d()
+		mirror.transparent_bg = true
+		mirror.size = Vector2i(64, 64)
+		mirror.positional_shadow_atlas_size = 0
+		mcam = Camera3D.new()
+		mcam.cull_mask = 1
+		mcam.fov = FOV
+		mirror.add_child(mcam)
+		add_child(mirror)
+	var near := false
+	if quality > 0 and visible and not game.world.indoor and game.fade <= 0.9:
+		var asp: float = cam.get_viewport().get_visible_rect().size.aspect()
+		var hw := wide / 2.0 + 1.5
+		var hh := wide / asp / 2.0 / sin(deg_to_rad(PITCH)) + 2.0
+		for p in waters:
+			if absf(p.x - look_at.x) < hw and absf(p.y - look_at.z) < hh:
+				near = true
+				break
+	mirror_on = move_toward(mirror_on, 1.0 if near else 0.0, dt * 4.0)
+	mirror_odd = not mirror_odd      # a phone draws the mirror every other frame
+	if mirror_on <= 0.0: mirror.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	elif quality > 1: mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	elif mirror_odd: mirror.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if mirror_on > 0.0:
+		var s: Vector2i = Vector2i(Vector2(cam.get_viewport().size) * (0.4 if quality > 1 else 0.33))
+		if mirror.size != s: mirror.size = s
+		mcam.position = Vector3(cam.position.x, -cam.position.y, cam.position.z)
+		mcam.rotation_degrees = Vector3(PITCH, 0, 0)
+		mcam.near = cam.near
+		mcam.far = cam.far
+	if ground_mat:
+		ground_mat.set_shader_parameter("mirror", mirror.get_texture())
+		ground_mat.set_shader_parameter("mirrored", mirror_on)
+
+
+# A chest or a stone rests on the ground: the same soft shadow people have.
+func _rest(at: Vector3, r: float, tall: float) -> MeshInstance3D:
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(3, 3)
+	var n := MeshInstance3D.new()
+	n.mesh = pm
+	n.layers = 2
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/shadow.gdshader")
+	m.set_shader_parameter("size", Vector2(r, tall))
+	n.material_override = m
+	n.position = at + Vector3(0, 0.015, 0)
+	holder.add_child(n)
+	return n
+
+
 func build_grass(w: int, h: int, gt: Color) -> void:
 	var drift := FastNoiseLite.new()
 	drift.seed = 11
@@ -298,7 +378,9 @@ func build_grass(w: int, h: int, gt: Color) -> void:
 					sq[[n, key]][1].append(Color(gt.r * v, gt.g * v, gt.b * v))
 	for k in sq:
 		var node := batch(holder, k[0], sq[k][0], sq[k][1])
-		if node: grass_nodes.append(node)
+		if node:
+			node.layers = 2
+			grass_nodes.append(node)
 
 
 # ------------------------------------------------------------------ indoors
@@ -345,6 +427,7 @@ func build_room() -> void:
 	var what: String = id.split("_")[1]
 	lmap = load("res://world/room_%s.png" % what)
 	lrect = Rect2(-2, -2, w + 4, h + 4)
+	smap = null
 	Look.ground_map(lmap, lrect)
 	var z0 := 0.9 if what == "onsen" else 1.35      # where the back wall stands
 	var x0 := 0.90
@@ -482,7 +565,7 @@ func _spot(o: Dictionary) -> Vector3:
 # Coming back from a fight: hand the light back to this place.
 func relight() -> void:
 	mood = ""
-	if lmap: Look.ground_map(lmap, lrect)
+	if lmap: Look.ground_map(lmap, lrect, smap)
 
 
 func set_mood() -> void:
@@ -534,6 +617,7 @@ func update_view(dt: float) -> void:
 			things[key][t].visible = t == now
 	_effects(at, dt)
 	_camera(at, dt)
+	_mirror(dt)
 	Look.g("feet", Vector4(at.x, 0, at.z, 1))
 
 

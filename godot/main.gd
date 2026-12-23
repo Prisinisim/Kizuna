@@ -16,7 +16,7 @@ const KEYMAP = {
 	KEY_TAB: "select", KEY_B: "bag", KEY_I: "bag", KEY_M: "map", KEY_F: "mask",
 	KEY_1: "k1", KEY_2: "k2", KEY_3: "k3", KEY_4: "k4",
 }
-const PIXELS := [650000.0, 1250000.0, 2600000.0]   # the most 3D dots drawn at each picture setting
+const PIXELS := [650000.0, 1120000.0, 2600000.0]   # the most 3D dots drawn at each picture setting
 
 var game: Node
 var start_is := {}
@@ -26,6 +26,9 @@ var view: TextureRect
 var w3d: Node3D
 var arena: Node3D
 var showing := ""
+var soft := []            # two small copies of the picture, for glow and soft edges
+var post: ShaderMaterial
+var toned := ""
 var crop := 1.0
 var scale3 := 1.0         # 3D dots per window dot
 var ease_off := 1.0       # drops when the device can't keep up
@@ -65,6 +68,7 @@ func _ready() -> void:
 	view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(view)
+	_soften()
 	game = GameScript.new()
 	ui = UiScript.new()
 	game.ui = ui
@@ -89,6 +93,67 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_insets)
 
 
+# Two shrinking copies of the 3D picture, and the shader that lays them over it.
+func _soften() -> void:
+	var from: Texture2D = stage.get_texture()
+	for i in 2:
+		var v := SubViewport.new()
+		v.disable_3d = true
+		v.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		v.size = Vector2i(64, 64)
+		var t := TextureRect.new()
+		t.texture = from
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		t.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/soft.gdshader")
+		m.set_shader_parameter("step2", float(i))
+		t.material = m
+		v.add_child(t)
+		add_child(v)
+		soft.append({"v": v, "t": t, "m": m})
+		from = v.get_texture()
+	post = ShaderMaterial.new()
+	post.shader = load("res://shaders/post.gdshader")
+	post.set_shader_parameter("near_t", soft[0].v.get_texture())
+	post.set_shader_parameter("wide_t", soft[1].v.get_texture())
+
+
+# Each time of day has its own colours in the light and in the shade.
+const TONES := {
+	"day": {"rich": 1.20, "cool": Vector3(0.95, 1.0, 1.07), "warm": Vector3(1.03, 1.01, 0.97), "glow": 0.50, "rays": 0.030},
+	"golden": {"rich": 1.10, "cool": Vector3(0.97, 0.97, 1.09), "warm": Vector3(1.06, 1.0, 0.90), "glow": 0.65, "rays": 0.055},
+	"dusk": {"rich": 1.12, "cool": Vector3(0.95, 0.97, 1.10), "warm": Vector3(1.05, 0.99, 0.98), "glow": 0.75, "rays": 0.0},
+	"night": {"rich": 1.12, "cool": Vector3(0.92, 0.98, 1.12), "warm": Vector3(1.05, 1.0, 0.94), "glow": 0.90, "rays": 0.0},
+	"moon": {"rich": 1.12, "cool": Vector3(0.92, 0.99, 1.10), "warm": Vector3(1.02, 1.0, 0.98), "glow": 0.90, "rays": 0.030},
+	"room": {"rich": 1.04, "cool": Vector3(0.98, 0.99, 1.04), "warm": Vector3(1.04, 1.0, 0.94), "glow": 0.55, "rays": 0.0},
+}
+func _tone(size: Vector2i) -> void:
+	var on: bool = ui.quality > 0 and not lite
+	view.material = post if on else null
+	for k in soft: k.v.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	if not on: return
+	var a := Vector2i(maxi(size.x / 4, 2), maxi(size.y / 4, 2))
+	if soft[0].v.size != a:
+		var b := Vector2i(maxi(size.x / 10, 2), maxi(size.y / 10, 2))
+		soft[0].v.size = a
+		soft[1].v.size = b
+		soft[0].m.set_shader_parameter("px", Vector2.ONE / Vector2(size))
+		soft[1].m.set_shader_parameter("px", Vector2.ONE / Vector2(b))
+	var key := Look.now + showing
+	if key != toned:
+		toned = key
+		var t: Dictionary = TONES.get(Look.now, TONES.day)
+		for n in t: post.set_shader_parameter(n, t[n])
+		post.set_shader_parameter("focus", Vector2(0.17, 0.13) if showing == "world" and Look.now != "room" else Vector2(0.10, 0.10))
+		if showing != "world":
+			post.set_shader_parameter("rays", 0.0)
+			post.set_shader_parameter("glow", t.glow * 0.40)
+		post.set_shader_parameter("punch", (0.12 if Look.now == "room" else 0.30) if showing == "world" else 0.30)
+	if showing == "world": post.set_shader_parameter("drift", Vector2(w3d.cam.position.x * 0.7, 0.0))
+
+
 # Room for a phone's notch and home bar.
 func _insets() -> void:
 	var v := [0.0, 0.0, 0.0, 0.0]
@@ -106,6 +171,7 @@ func _insets() -> void:
 
 func apply_quality() -> void:
 	var q: int = ui.quality
+	Look.g("fine", float(q))
 	ease_off = 1.0
 	settle = 60
 	stage.msaa_3d = Viewport.MSAA_2X if q == 0 else Viewport.MSAA_4X
@@ -157,6 +223,7 @@ func _process(delta: float) -> void:
 	var size := Vector2i(maxi(int(win.x * scale3), 2), maxi(int(win.y * scale3 * crop), 2))
 	if stage.size != size: stage.size = size
 	view.size = Vector2(win.x, win.y * crop)
+	_tone(size)
 	if showing == "world":
 		var before = w3d.built_for
 		var t0 := Time.get_ticks_msec()
@@ -219,7 +286,7 @@ func _warm_up() -> void:
 	var n := Node3D.new()
 	n.position = Vector3(0, -40, 0)
 	stage.add_child(n)
-	for f in ["mist", "room", "fx", "ground", "grass", "leaf", "model"]:
+	for f in ["mist", "room", "fx", "ground", "grass", "leaf", "model", "fur", "shadow"]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/%s.gdshader" % f)
 		for multi in 2:

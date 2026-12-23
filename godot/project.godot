@@ -59,6 +59,22 @@ fog_col={
 "type": "vec4",
 "value": Vector4(0.1, 0.11, 0.26, 0)
 }
+smap={
+"type": "sampler2D",
+"value": ""
+}
+smap_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 0.01, 0.01)
+}
+slope={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+fine={
+"type": "float",
+"value": 2.0
+}
 lmap_rect={
 "type": "vec4",
 "value": Vector4(0, 0, 0.01, 0.01)

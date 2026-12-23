@@ -103,6 +103,7 @@ func setup(n: String, scale_to := 0.85, shells := 8) -> Actor:
 	sm.render_priority = -1
 	sm.set_shader_parameter("size", Vector2(info.get("wide", 0.26 if kind == "human" else 0.30) * size, tall))
 	shadow.material_override = sm
+	shadow.layers = 2
 	add_child(shadow)
 	return self
 

@@ -34,9 +34,10 @@ void fragment() {
 	float ao = vc.a * mix(0.66, 1.06, sh);
 	vec3 a = vc.rgb * tint.rgb * (0.82 + 0.34 * clump) * mix(1.0, 1.26, sh);
 	float nl = dot(N, sun_dir), dm = clamp((nl + 0.35) / 1.35, 0.0, 1.0);
-	vec3 L = mix(gnd_col, sky_col, N.y * 0.5 + 0.5) * ao + sun_col * dm * lmv.a * mix(ao, 1.0, 0.25) + lmv.rgb;
+	float lsh = slope.z > 0.5 ? mix(1.0, sun_on(wp, 0.16), 0.92) : lmv.a;
+	vec3 L = soft_light(N) * ao + sun_col * dm * lsh * mix(ao, 1.0, 0.25) + lmv.rgb;
 	vec3 c = a * L; float fr = pow(1.0 - nv, 2.5);
-	c += (sky_col * 0.6 + sun_col * 0.35 * lmv.a) * fr * 0.55 * sh * mix(vec3(1.0), a * 2.0, 0.7) * clamp(N.y * 0.6 + 0.5, 0.0, 1.0);
-	vec3 H = normalize(sun_dir + V); c += sun_col * lmv.a * pow(max(dot(N, H), 0.0), 9.0) * 0.07 * sh;
+	c += (sky_col * 0.6 + sun_col * 0.55 * lsh) * fr * 0.55 * sh * mix(vec3(1.0), a * 2.0, 0.7) * clamp(N.y * 0.6 + 0.5, 0.0, 1.0);
+	vec3 H = normalize(sun_dir + V); c += sun_col * lsh * pow(max(dot(N, H), 0.0), 9.0) * 0.07 * sh;
 	ALBEDO = finish(c, length(CAMERA_POSITION_WORLD - wp)); ALPHA = al;
 }

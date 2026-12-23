@@ -11,8 +11,11 @@ void vertex() {
 	vec3 o = vec3(0.09 + 0.10 * g + 0.05 * sin(t), -0.02, 0.04 * sin(t * 0.8)) * mt.w;
 	vec2 d = wp.xz - feet.xz; float l = length(d); o.xz += d / max(l, 0.05) * mt.w * 0.30 * smoothstep(0.62, 0.12, l); o.y -= mt.w * 0.12 * smoothstep(0.5, 0.1, l);
 	VERTEX += (inverse(MODEL_MATRIX) * vec4(o, 0.0)).xyz;
-	vec4 lm = ground_light(wp); float dm = clamp((dot(N, sun_dir) + 0.3) / 1.3, 0.0, 1.0);
-	vec3 c = a * (mix(gnd_col, sky_col, N.y * 0.5 + 0.5) * (0.56 + 0.44 * lm.a) + sun_col * dm * lm.a * (1.0 + 0.16 * g * mt.w) + lm.rgb);
+	vec4 lm = ground_light(wp); float dm = clamp((dot(N, sun_dir) + 0.3) / 1.3, 0.0, 1.0), tip = clamp(mt.w * 1.1, 0.0, 1.0), sky = 1.0;
+	if (slope.z > 0.5) { lm.a = mix(1.0, sun_on(wp, 0.16), lamp_col.a); sky = shade_map(wp.xz).g; }
+	float ao = sky * mix(0.55, 1.0, tip);
+	vec3 c = a * (soft_light(N) * ao * (0.62 + 0.38 * lm.a) + sun_col * dm * lm.a * mix(0.62, 1.06 + 0.20 * g, tip) + lm.rgb);
+	c += a * vec3(1.10, 1.12, 0.50) * sun_col * lm.a * tip * tip * 0.42;   // sun through the tips
 	col = finish(c, length(CAMERA_POSITION_WORLD - wp));
 }
 void fragment() { ALBEDO = col; }

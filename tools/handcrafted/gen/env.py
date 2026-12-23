@@ -106,7 +106,7 @@ def house(name,cells=4,door=1,roof='thatch',seed=0,noren='indigo',sign=False):
         TH=.26
         def rf(P): o=solid(P,.05); i=solid(P+A(0,TH*1.25,0)); d_=smax(o,-i,.05); d_=smax(d_,e-.10-P[:,1],.05); return d_+.012*(fbm(P*A(1,.4,1),7,2,4)-.5)*2
         rc=lambda V,N: two('thatch2','thatch',ss(-.35,.25,N[:,1]))*(.80+.40*fbm(V*A(1,.5,1),2.2,3,7))[:,None]
-        rcm=lambda V,N: lerp(rc(V,N),srgb(P_['moss']),ss(.55,.68,fbm(V,1.25,3,seed+5))*ss(.2,.6,N[:,1])*.75)
+        rcm=lambda V,N: lerp(rc(V,N),srgb('#8f9048'),ss(.52,.74,fbm(V,2.6,3,seed+5))*ss(.2,.6,N[:,1])*.45)
         K.a('roof',rf,rcm,'thatch',(-W2-.2,e-.35,-D2-.2),(W2+.2,ry+.3,D2+.2),130,1900,aor=.35); rl=W2*.62
         K.a('ridge',cap((-rl,ry-.02,0),(rl,ry-.02,0),.17),lambda V,N:rc(V,N)*.9,'thatch',(-rl-.3,ry-.3,-.4),(rl+.3,ry+.3,.4),80,300); cr=[]
         for x in np.linspace(-rl*.85,rl*.85,4 if cells<5 else 6): cr+=[cap((x,ry-.22,-.26),(x,ry+.27,.10),.032),cap((x,ry-.22,.26),(x,ry+.27,-.10),.032)]

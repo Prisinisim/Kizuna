@@ -11,7 +11,9 @@ uniform vec3 sand = vec3(0.95, 0.87, 0.66);
 uniform vec3 sea_a = vec3(0.36, 0.84, 0.82);
 uniform vec3 sea_b = vec3(0.06, 0.42, 0.68);
 uniform vec4 farc = vec4(0.0);   // what far ground fades into (a = how much)
-uniform sampler2D wild : filter_linear, repeat_disable;
+uniform sampler2D wild : filter_linear, repeat_disable, hint_default_black;
+uniform sampler2D mirror : filter_linear, repeat_disable, hint_default_black;   // the world upside down, for the water
+uniform float mirrored = 0.0;
 uniform vec4 wild_rect = vec4(0.0);
 uniform vec3 wild_a = vec3(0.07, 0.27, 0.25);
 uniform vec3 wild_b = vec3(0.12, 0.38, 0.33);
@@ -30,7 +32,12 @@ void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 p = wp.xz; vec4 m = texture(lmap, (p - lmap_rect.xy) * lmap_rect.zw);
 	vec4 n1 = texture(nz, p * 0.071), n2 = texture(nz, p * 0.31 + 0.3), n3 = texture(nz, p * 0.93);
-	float sh = clamp(m.b * 1.7, 0.0, 1.0), sun = 1.0 - sh * lamp_col.a; vec3 V = normalize(CAMERA_POSITION_WORLD - wp);
+	vec3 sm = vec3(0.0, 1.0, 0.0); float cl0 = cloud_shade(p), sh = clamp(m.b * 1.7, 0.0, 1.0);
+	if (slope.z > 0.5) { sm = shade_map(p); sh = sm.b; }
+	sh = 1.0 - (1.0 - sh) * cl0; float sun = 1.0 - sh * lamp_col.a; vec3 V = normalize(CAMERA_POSITION_WORLD - wp);
+	// little humps and dips: lit on the side that looks at the sun
+	float fdd = length(CAMERA_POSITION_WORLD - wp), nr = smoothstep(26.0, 9.0, fdd); float rel = 0.0;
+	if (fine > 0.5) { vec2 so = normalize(sun_dir.xz) * 0.055; vec4 q2 = texture(nz, (p + so) * 0.31 + 0.3), q3 = texture(nz, (p + so * 0.45) * 0.93); rel = ((n2.r - q2.r) * 1.2 + (n3.g - q3.g) * 0.7) * nr; }
 	// grass
 	float g = n1.r * 0.6 + n2.r * 0.4; vec3 a = mix(s2l(grass_a), s2l(grass_b), smoothstep(0.25, 0.8, g)); a *= 0.80 + 0.40 * n3.g;
 	// wild grass country: dark, blue-green ground with a pale worn rim
@@ -43,7 +50,10 @@ void fragment() {
 	d *= mix(0.72, 1.0, smoothstep(0.48, 0.72, pe)); a = mix(a * mix(1.0, 0.82, smoothstep(0.28, 0.44, pe)), d, pw);
 	// shore and water
 	float w = m.g + (n2.r - 0.5) * 0.045; a = mix(a, s2l(sand) * (0.86 + 0.24 * n3.g), smoothstep(0.425, 0.455, w)); a *= mix(1.0, 0.78, smoothstep(0.47, 0.492, w));
-	vec3 L = sky_col * vec3(1.0 - 0.46 * sh, 1.0 - 0.38 * sh, 1.0 - 0.28 * sh) + sun_col * clamp((sun_dir.y + 0.12) / 1.12, 0.0, 1.0) * sun + m.a * lamp_col.rgb;
+	// the road lies a little lower than the grass: its near edge catches light, the other falls into shade
+	float dug = 0.0; if (fine > 0.5) { vec2 so = normalize(sun_dir.xz) * 0.11; float pe2 = texture(lmap, (p + so - lmap_rect.xy) * lmap_rect.zw).r + (n2.r - 0.5) * 0.34 + (n3.g - 0.5) * 0.30; dug = clamp((pe - pe2) * 2.2, -1.0, 1.0) * smoothstep(0.30, 0.48, pe) * (1.0 - smoothstep(0.62, 0.90, pe)); }
+	float ndl = clamp(((sun_dir.y + 0.12) / 1.12) * (1.0 + rel * mix(1.25, 0.55, pw) + dug * 0.42), 0.0, 1.6);
+	vec3 L = sky_col * vec3(1.0 - 0.46 * sh, 1.0 - 0.36 * sh, 1.0 - 0.16 * sh) * sm.g + sun_col * ndl * sun * 1.04 + m.a * lamp_col.rgb;
 	float wet = smoothstep(0.490, 0.500, w); vec3 c = a * L;
 	if (wet > 0.0) {
 		float t = TIME * 0.035; vec2 q = p + (texture(nz, p * 0.23 + t).rg - 0.5) * 0.22;
@@ -55,8 +65,10 @@ void fragment() {
 		foam = max(foam, max(ripple(p, rip_a), ripple(p, rip_b)));
 		foam = max(foam, 1.0 - smoothstep(0.0, 0.010 + 0.006 * sin(TIME * 0.9 + p.x), w - 0.498)); s = mix(s, vec3(1.0), foam * 0.72);
 		vec2 r = texture(nz, p * 0.42 + vec2(t * 1.7, -t), 1.5).rg - texture(nz, p * 0.37 - vec2(t, t * 1.4), 1.5).rg; float wd = length(CAMERA_POSITION_WORLD - wp); r = r / (1.0 + wd * wd * 0.018) + (texture(nz, p * vec2(0.045, 0.16) + vec2(t * 0.5, -t * 0.7), 1.0).rg - 0.5) * 0.35 * smoothstep(5.0, 14.0, wd); vec3 N = normalize(vec3(r.x * 0.5, 1.0, r.y * 0.5));
-		float fr = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0); s = mix(s, sky_col * 1.5, fr * 0.5); s += sun_col * pow(max(dot(N, normalize(sun_dir + V)), 0.0), 260.0) * 1.3 * sun;
-		c = mix(c, s * (sky_col * 0.55 + sun_col * 0.62) + m.a * lamp_col.rgb * 0.25, wet);
+		float fr = 0.10 + 0.90 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0); vec3 rs = around(reflect(-V, N), 0.25) * 1.15; float rk = fr * 0.62;
+		if (mirrored > 0.0) { vec2 mu = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + N.xz * vec2(0.040, 0.060); vec4 mi = texture(mirror, mu); mi.rgb = s2l(mi.rgb); rs = mix(rs, mi.rgb, mi.a * mirrored); rk = mix(rk, 0.70, mi.a * mirrored * smoothstep(0.03, 0.16, dp)); }
+		s = mix(s, rs / max(sky_col * 0.55 + sun_col * 0.62, vec3(0.05)), rk); s += sun_col * pow(max(dot(N, normalize(sun_dir + V)), 0.0), 260.0) * 2.2 * sun;
+		c *= mix(1.0, 0.80, smoothstep(0.452, 0.485, w)); c = mix(c, s * (sky_col * 0.55 + sun_col * 0.62) + m.a * lamp_col.rgb * 0.25, wet);
 	}
 	// a trail only the moon rabbit sees
 	float vt = smoothstep(0.30, 0.75, wm.b + (n2.r - 0.5) * 0.35) * seen;

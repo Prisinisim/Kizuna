@@ -190,3 +190,12 @@ func lead(id: String, form := "") -> void:   # this spirit walks with you
 	var s: Dictionary = m.game.make_spirit(id, 14)
 	m.game.G.party = [s]
 	if form != "": m.game.tales.of(s).ch = 2; m.game.tales.of(s).form = form
+func timeit(n: int, tag := "") -> void:   # average time of a frame, with the camera moving about as in play
+	var rid: RID = m.stage.get_viewport_rid()
+	m.stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	await get_tree().process_frame
+	var t0 := Time.get_ticks_usec()
+	for i in n:
+		await RenderingServer.frame_post_draw
+		m.get_viewport().get_texture().get_image()
+	print("print TIME %s %.1f ms a frame" % [tag, (Time.get_ticks_usec() - t0) / 1000.0 / n])

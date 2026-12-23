@@ -19,10 +19,16 @@ void fragment() {
 	if (cut && see_cut(wp, FRAGCOORD.xy)) discard;
 	vec3 N = normalize(wn), V = normalize(CAMERA_POSITION_WORLD - wp); float ao = vc.a;
 	vec3 a = vc.rgb * mix(vec3(1.0), s2l(t.rgb), 0.92);
-	float nl = dot(N, sun_dir), dm = clamp((nl + 0.30) / 1.30, 0.0, 1.0);
-	vec3 L = mix(gnd_col, sky_col, N.y * 0.5 + 0.5) * ao + sun_col * dm * mix(ao, 1.0, 0.3) * 1.08;
-	vec3 c = a * L + a * vec3(0.55, 0.62, 0.20) * sun_col * lf * ao * 0.20 * (1.0 - dm * 0.5);
-	c += sun_col * 0.05 * lf * pow(max(dot(N, normalize(sun_dir + V)), 0.0), 12.0);
+	float tl = dot(s2l(t.rgb), vec3(0.3, 0.5, 0.2)); if (fine > 1.5) N = raise(N, wp, tl * 0.10, smoothstep(24.0, 9.0, length(CAMERA_POSITION_WORLD - wp)) * lf);
+	float nl = dot(N, sun_dir), dm = clamp((nl + 0.22) / 1.22, 0.0, 1.0), lsh = sun_on(wp, 0.30);
+	lsh = mix(1.0, lsh, 0.86); float deep = mix(ao, 1.0, 0.25);
+	vec3 L = soft_light(N) * ao + sun_col * dm * lsh * deep * 1.06;
+	vec3 c = a * L;
+	// light that comes through a leaf is brighter and yellower than light that bounces off it
+	float thr = clamp(0.35 - nl * 0.65, 0.0, 1.0) * 0.55 + 0.20; vec3 gt = mix(a, a * vec3(1.25, 1.18, 0.55), step(a.r, a.g));
+	float pale = step(a.g, a.r) * smoothstep(0.25, 0.55, a.b); c *= 1.0 - 0.20 * pale; c += gt * sun_col * lf * thr * lsh * ao * ao * mix(0.62, 0.22, pale);
+	float fr = pow(1.0 - clamp(abs(dot(N, V)), 0.0, 1.0), 3.0); c += (sky_col * 0.10 + sun_col * 0.10 * lsh) * fr * lf * ao;
+	c += sun_col * 0.10 * lf * lsh * pow(max(dot(N, normalize(sun_dir + V)), 0.0), 18.0) * smoothstep(0.35, 0.8, tl);
 	c = mix(c, flash.rgb, flash.a);
 	ALBEDO = finish(c, length(CAMERA_POSITION_WORLD - wp));
 }

@@ -41,7 +41,7 @@ void fragment() {
 		vec2 q = p * 0.55; float t = TIME * 0.05; float n1 = texture(nz, q + vec2(t, t * 0.6)).r, n2 = texture(nz, q * 1.7 - vec2(t * 0.8, t)).g;
 		vec2 e = min(p - box.xy, box.zw - p); float ed = smoothstep(0.0, 1.1, min(e.x, e.y) + (n1 - 0.5) * 0.35);
 		a = mix(vec3(0.52, 0.80, 0.76), vec3(0.16, 0.55, 0.60), ed); a = mix(a, vec3(0.85, 0.96, 0.94), 0.5 * smoothstep(0.62, 0.80, n1 * 0.6 + n2 * 0.5));
-		N = normalize(vec3((n1 - 0.5) * 0.5, 1.0, (n2 - 0.5) * 0.5)); gl = 0.9;
+		N = normalize(vec3((n1 - 0.5) * 0.5, 1.0, (n2 - 0.5) * 0.5)); gl = 0.9; a *= 0.80;
 	} else {
 		vec2 q = p / 0.62; q.x += 0.5 * mod(floor(q.y), 2.0); float id = dot(floor(q), vec2(1.0, 7.3)); float g = texture(nz, p * 0.6).r; a = mix(vec3(0.26, 0.25, 0.23), vec3(0.50, 0.48, 0.43), g) * (0.85 + 0.3 * fract(sin(id) * 43758.5));
 		a *= mix(0.45, 1.0, line(q.x, 0.05) * line(q.y, 0.05)); gl = 0.25;

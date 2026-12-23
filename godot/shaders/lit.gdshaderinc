@@ -30,18 +30,63 @@ void pose(float c, inout vec3 v, inout vec3 n) {
 global uniform vec4 see;       // where the player stands; things in front of them turn see-through (w = size, 0 = off)
 global uniform vec3 to_cam;
 global uniform vec4 lamp_col;  // colour and strength of lamp light
-// each place has one painted map: r path, g water, b sun shadow, a lamp light. gives lamp light (rgb) and sun (a)
-vec4 ground_light(vec3 wp) { vec4 m = textureLod(lmap, (wp.xz - lmap_rect.xy) * lmap_rect.zw, 0.0); return vec4(lamp_col.rgb * m.a, 1.0 - min(m.b * 1.7, 1.0) * lamp_col.a); }
+// each place has one painted map: r path, g water, b sun shadow (indoors), a lamp light.
+global uniform sampler2D smap : repeat_disable, filter_linear;   // how high the shade reaches (r, 6 = full), room and open sky round the feet (g), soft shade on the ground (b)
+global uniform vec4 smap_rect;
+global uniform vec4 slope;     // xy: how far shade drifts per step of height, z: 1 where there is such a map, w: how strong drifting cloud shade is
+global uniform float fine;     // 0 plain, 1 good, 2 best
+float cloud_shade(vec2 p) {
+	if (slope.w <= 0.0) return 1.0;
+	float t = TIME * 0.055; vec2 q = p * 0.115 + vec2(t, t * 0.35);
+	float c = sin(q.x * 1.7 + 1.3 * sin(q.y * 1.1 + 0.7)) + sin(q.y * 2.1 - 0.9 + 1.1 * sin(q.x * 0.9)) + 0.45 * sin(q.x * 3.7 + q.y * 3.1);
+	return 1.0 - slope.w * smoothstep(0.25, 1.35, c);
+}
+vec3 shade_map(vec2 g) { vec3 s = textureLod(smap, (g - smap_rect.xy) * smap_rect.zw, 0.0).rgb; s.b = smoothstep(0.06, 0.66, s.b); return s; }
+// does the sun find this spot? 0 to 1
+float sun_on(vec3 wp, float bias) {
+	if (slope.z < 0.5) return 1.0;
+	vec2 g = wp.xz + slope.xy * wp.y; float y = wp.y + bias;
+	if (fine < 1.5) return (1.0 - smoothstep(0.0, 0.30, shade_map(g).r * 6.0 - y)) * cloud_shade(wp.xz);
+	float k = 0.05; vec4 h = vec4(shade_map(g + vec2(k, k * 0.4)).r, shade_map(g + vec2(-k * 0.4, k)).r, shade_map(g + vec2(-k, -k * 0.4)).r, shade_map(g + vec2(k * 0.4, -k)).r) * 6.0 - y;
+	return dot(1.0 - smoothstep(vec4(0.0), vec4(0.26), h), vec4(0.25)) * cloud_shade(wp.xz);
+}
+// lamp light (rgb) and sun (a) at the feet
+vec4 ground_light(vec3 wp) {
+	vec4 m = textureLod(lmap, (wp.xz - lmap_rect.xy) * lmap_rect.zw, 0.0);
+	float sun = (slope.z > 0.5) ? (1.0 - shade_map(wp.xz).b * lamp_col.a) * cloud_shade(wp.xz) : 1.0 - min(m.b * 1.7, 1.0) * lamp_col.a;
+	return vec4(lamp_col.rgb * m.a, sun);
+}
+// the light that comes from everywhere: sky above, a bright rim round the horizon, warm light thrown back by the ground
+vec3 around(vec3 d, float ro) {
+	vec3 rim = mix(sky_col, sun_col * 0.72, 0.34) * 1.12; float e = 0.06 + ro * 0.75;
+	vec3 c = mix(rim, sky_col * 1.06, smoothstep(0.0, 0.75, d.y));
+	c = mix(gnd_col * 1.05, c, smoothstep(-e, e, d.y));
+	return c + sun_col * pow(max(dot(d, sun_dir), 0.0), mix(90.0, 2.5, sqrt(ro))) * mix(1.6, 0.10, sqrt(ro));
+}
+vec3 soft_light(vec3 N) {
+	vec3 c = mix(gnd_col, sky_col, smoothstep(-0.9, 0.9, N.y));
+	return c + sun_col * 0.085 * (dot(N, normalize(vec3(sun_dir.x, 0.0, sun_dir.z))) * 0.5 + 0.5);
+}
+// raise a surface by a height given per dot of the picture
+vec3 raise(vec3 N, vec3 p, float h, float much) {
+	vec3 dx = dFdx(p), dy = dFdy(p), a = cross(dy, N), b = cross(N, dx); float d = dot(dx, a);
+	vec3 g = sign(d) * (dFdx(h) * a + dFdy(h) * b) * much; float dd = max(abs(d), 1e-9);
+	g /= max(length(g) / (0.75 * dd), 1.0); return normalize(N * dd - g);
+}
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 bool see_cut(vec3 wp, vec2 fc) {
 	if (see.w <= 0.0) return false;
 	vec3 d = wp - see.xyz; float al = dot(d, to_cam); if (al < 0.75) return false;
 	float r = length(d - to_cam * al) / see.w; return ign(floor(fc)) > smoothstep(0.55, 1.0, r) * 0.80 + 0.20;
 }
+// brings strong light back into what a screen can show without washing the colour out
+vec3 tone(vec3 c) {
+	float pk = max(c.r, max(c.g, c.b)); if (pk < 0.70) return c;
+	float d = 0.30, n = 1.0 - d * d / (pk + d - 0.70); c *= n / pk;
+	return mix(c, vec3(n), 1.0 - 1.0 / (0.16 * (pk - n) + 1.0));
+}
 vec3 finish(vec3 c, float dist) {
 	c = mix(c, flash.rgb, flash.a);
 	c = mix(c, fog_col.rgb, clamp(1.0 - exp(-max(dist - 7.0, 0.0) * fog_col.a), 0.0, 1.0));
-	c = c / (1.0 + max(c - 0.62, vec3(0.0)) * 0.62);
-	float g = dot(c, vec3(0.3, 0.5, 0.2)); c = mix(vec3(g), c, 1.06);
-	return l2s(clamp(c, 0.0, 1.0));
+	return l2s(clamp(tone(max(c, 0.0)), 0.0, 1.0));
 }
