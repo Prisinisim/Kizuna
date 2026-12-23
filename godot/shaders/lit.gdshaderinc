@@ -7,6 +7,7 @@ global uniform vec4 lmap_rect;
 global uniform sampler2D lmap : repeat_disable, filter_linear;
 global uniform vec3 key_pos;
 global uniform vec3 key_col;
+global uniform float key_fall;
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform vec4 tint = vec4(1.0);
 uniform vec4 flash = vec4(0.0);
@@ -34,6 +35,7 @@ global uniform vec4 lamp_col;  // colour and strength of lamp light
 global uniform sampler2D smap : repeat_disable, filter_linear;   // how high the shade reaches (r, 6 = full), room and open sky round the feet (g), soft shade on the ground (b)
 global uniform vec4 smap_rect;
 global uniform vec4 slope;     // xy: how far shade drifts per step of height, z: 1 where there is such a map, w: how strong drifting cloud shade is
+global uniform vec4 wet;       // how wet the land is, how hard it rains, how thick the mist
 global uniform float fine;     // 0 plain, 1 good, 2 best
 float cloud_shade(vec2 p) {
 	if (slope.w <= 0.0) return 1.0;
@@ -67,6 +69,11 @@ vec3 soft_light(vec3 N) {
 	vec3 c = mix(gnd_col, sky_col, smoothstep(-0.9, 0.9, N.y));
 	return c + sun_col * 0.085 * (dot(N, normalize(vec3(sun_dir.x, 0.0, sun_dir.z))) * 0.5 + 0.5);
 }
+// the paper lantern you carry after dark
+vec3 lantern(vec3 p, vec3 N, float wr) {
+	if (key_fall < 0.2) return vec3(0.0);
+	vec3 d = key_pos - p; float l2 = dot(d, d); return key_col * clamp((dot(N, d * inversesqrt(l2)) + wr) / (1.0 + wr), 0.0, 1.0) / (1.0 + l2 * key_fall);
+}
 // raise a surface by a height given per dot of the picture
 vec3 raise(vec3 N, vec3 p, float h, float much) {
 	vec3 dx = dFdx(p), dy = dFdy(p), a = cross(dy, N), b = cross(N, dx); float d = dot(dx, a);
@@ -74,10 +81,30 @@ vec3 raise(vec3 N, vec3 p, float h, float much) {
 	g /= max(length(g) / (0.75 * dd), 1.0); return normalize(N * dd - g);
 }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+// in photo mode, whatever stands between you and the camera steps aside: 1 stays, 0 gone
+global uniform vec4 shot;      // x: photo mode is on, y: how far in front of you things may stand
+float stays(mat4 at) {
+	if (shot.x <= 0.0) return 1.0;
+	vec3 d = at[3].xyz + vec3(0.0, 0.5, 0.0) - see.xyz; float al = dot(d, to_cam), r = length(d - to_cam * al);
+	float in_way = smoothstep(0.55, 0.85, al) * (1.0 - smoothstep(0.0, 0.25, r - mix(shot.z, shot.z + 0.8, smoothstep(0.6, 3.0, al))));
+	return 1.0 - max(in_way, smoothstep(shot.y - 0.4, shot.y, al)) * shot.x;
+}
 bool see_cut(vec3 wp, vec2 fc) {
 	if (see.w <= 0.0) return false;
-	vec3 d = wp - see.xyz; float al = dot(d, to_cam); if (al < 0.75) return false;
+	vec3 d = wp - see.xyz; float al = dot(d, to_cam); if (al < (shot.x > 0.0 ? 2.2 : 0.75)) return false;
 	float r = length(d - to_cam * al) / see.w; return ign(floor(fc)) > smoothstep(0.55, 1.0, r) * 0.80 + 0.20;
+}
+// rain darkens what it soaks and makes it shine
+void soak(inout vec3 a, inout float gl, float much) { float k = clamp(wet.x * much, 0.0, 1.0); a *= mix(vec3(1.0), vec3(0.66, 0.68, 0.74), k); gl = max(gl, 0.66 * k); }
+// drops falling on standing water: how the surface tilts (xy) and where the rings are (z)
+vec3 drops(vec2 p, float s) {
+	vec3 o = vec3(0.0); p *= s;
+	for (int i = 0; i < 2; i++) {
+		vec2 id = floor(p), f = p - id; float h = fract(sin(dot(id, vec2(127.1, 311.7)) + float(i) * 17.0) * 43758.5453), t = TIME * (0.85 + 0.4 * h) + h * 9.0, n = floor(t); t -= n;
+		float a = fract(h * 57.0 + n * 0.37), b = fract(h * 91.0 + n * 0.71); vec2 d = f - vec2(0.32 + 0.36 * a, 0.32 + 0.36 * b); float l = length(d);
+		float w = (l - t * 0.42) * 17.0, r = exp(-w * w) * (1.0 - t) * smoothstep(0.5, 0.4, l); o += vec3(d / max(l, 0.02) * -w * r, r); p = p * 1.31 + 7.3;
+	}
+	return o * wet.y;
 }
 // brings strong light back into what a screen can show without washing the colour out
 vec3 tone(vec3 c) {

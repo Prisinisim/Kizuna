@@ -199,3 +199,10 @@ func timeit(n: int, tag := "") -> void:   # average time of a frame, with the ca
 		await RenderingServer.frame_post_draw
 		m.get_viewport().get_texture().get_image()
 	print("print TIME %s %.1f ms a frame" % [tag, (Time.get_ticks_usec() - t0) / 1000.0 / n])
+
+
+func rl() -> void:
+	var o := []
+	for n in m.game.world.npcs: if n.get("roam", false): o.append("%s%s" % [n.spirit, "-" if n.hidden else ""])
+	print("print ", m.game.day.NAMES[m.game.day.phase()], " ", o)
+

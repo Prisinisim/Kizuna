@@ -139,7 +139,14 @@ func np(n: String, r: Rect2, c := Color.WHITE) -> void:
 
 
 # One picture from the sheet, d points across, centred on c.
+var hpics: Texture2D = load("res://art/hours.png")
 func pic(n: String, c: Vector2, d: float, tint := Color.WHITE, spin := 0.0) -> void:
+	if n.begins_with("hour"):
+		var e := d * S * zs
+		draw_set_transform(P(c), spin)
+		draw_texture_rect_region(hpics, Rect2(-e / 2.0, -e / 2.0, e, e), Rect2(int(n.substr(4)) * 192.0, 294 if e < 58.0 else (196 if e < 115.0 else 0), 48 if e < 58.0 else (96 if e < 115.0 else 192), 48 if e < 58.0 else (96 if e < 115.0 else 192)), col(tint))
+		draw_set_transform(Vector2.ZERO)
+		return
 	if not reg.has(n): return
 	var r: Array = reg[n].r
 	var k: float = d * S * zs / r[2]
@@ -157,6 +164,9 @@ func rnd(n: String, c: Vector2, r: float, tint := Color.WHITE) -> void:
 
 
 func disc(cname: String, icon: String, c: Vector2, r: float) -> void:
+	if icon.begins_with("hour"):
+		pic(icon, c, r * 2.25)
+		return
 	rnd("d_" + (cname if reg.has("d_" + cname) else "red"), c, r)
 	pic("i_" + icon, c, r * 1.25)
 
@@ -194,6 +204,32 @@ func mask_pic(m: String, c: Vector2, d: float, tint := Color.WHITE, spin := 0.0)
 	draw_set_transform(P(c), spin)
 	draw_texture_rect_region(mpics, Rect2(-e / 2.0, -e / 2.0, e, e), Rect2(game.masks.ORDER.find(m) * 384.0, 0, 384, 384), col(tint))
 	draw_set_transform(Vector2.ZERO)
+
+
+# The sun or the moon, with the ring filling as this part of the day runs out. Press it to rest until later.
+func hour_dial(c: Vector2) -> void:
+	var p: int = game.day.phase()
+	var h: float = game.day.here()
+	begin("rest", c)
+	pic("hour%d" % p, c, 46, Color(1.08, 1.08, 1.08) if last_over == "rest" else Color.WHITE)
+	if game.world.area != "hotaru_glade":
+		var long: float = fposmod(game.day.STARTS[(p + 1) % 4] - game.day.STARTS[p], 24.0)
+		var k: float = fposmod(h - game.day.STARTS[p], 24.0) / long
+		draw_arc(P(c), 20.3 * S * zs, -PI / 2.0, -PI / 2.0 + TAU * clampf(k, 0.0, 1.0), 40, col(Color("#ffd45e")), 3.2 * S * zs, true)
+	sky_mark(c + Vector2(-18, 19), 27.0, game.world.area)
+	end()
+	if not touch: tx("T", c + Vector2(25, 19), 12, CREAM, 1, tf, 1.6)
+	add_hot("rest", Rect2(c - Vector2.ONE * 26.0, Vector2.ONE * 52.0), func(): if world_open(): game.queued["rest"] = true)
+
+
+# Rain or mist, on a little disc of its own.
+func sky_mark(c: Vector2, d: float, area: String) -> void:
+	var k: String = game.weather.kind(area)
+	var e := glide("sky" + str(int(d)), 0.0 if k == "clear" else 1.0, 7.0)
+	if k != "clear": sky_last = k
+	if e > 0.02: pic("hour5" if sky_last == "mist" else "hour4", c, d * e)
+
+var sky_last := "rain"
 
 
 # The button that changes your mask: shows the one you wear, or a faint one when your face is bare.
@@ -441,6 +477,10 @@ func point_move(idx: int, px: Vector2) -> void:
 		q.far = maxf(q.far, p.distance_to(q.from))
 		_steer()
 		return
+	if q.kind == "bg" and game.photo.on:
+		var was: Vector2 = q.at
+		q.at = p
+		photo_drag(idx, p - was)
 	q.at = p
 	if q.o.has("slide") if q.has("o") else false:
 		_slide({"o": q.o, "cb": q.cb}, p)
@@ -456,6 +496,7 @@ func point_up(idx: int, px: Vector2) -> void:
 	if not ptr.has(idx): return
 	var q: Dictionary = ptr[idx]
 	ptr.erase(idx)
+	pinch = 0.0
 	var p := px / S
 	if q.kind == "stick":
 		stick = Vector2.ZERO
@@ -491,7 +532,8 @@ func background_tap(px: Vector2) -> void:
 
 
 func wheel(d: float) -> void:
-	if not game.menus.is_empty():
+	if game.photo.on: game.photo.pull(1.0 + d * 0.09)
+	elif not game.menus.is_empty():
 		var m: Dictionary = game.menus[-1]
 		if m.has("scroll"):
 			m.scroll += d * 46.0
@@ -591,6 +633,94 @@ func pick(m: Dictionary, i: int) -> void:
 	if not game.menus.is_empty() and is_same(game.menus[-1], m): m.pick = i
 
 
+# ------------------------------------------------------------------ photo mode
+var pinch := 0.0
+
+func photo_drag(idx: int, by: Vector2) -> void:
+	var on := []
+	for i in ptr: if ptr[i].kind == "bg": on.append(ptr[i].at)
+	if on.size() >= 2:
+		var d: float = on[0].distance_to(on[1])
+		if pinch > 0.0: game.photo.pull(clampf(pinch / maxf(d, 1.0), 0.8, 1.25))
+		pinch = d
+		return
+	pinch = 0.0
+	if on.size() == 1: game.photo.turn(Vector2(-by.x * 0.0085, by.y * 0.16))
+
+
+func draw_photo() -> void:
+	var F = game.photo
+	draw_photo_frame(F)
+	if F.snap: return
+	var a: float = clampf((game.frame - game.menus[-1].born) / 14.0, 0.0, 1.0) if not F.leaving else 0.0
+	bars.shot = lerpf(bars.get("shot", 0.0), a, 1.0 - exp(-dt * 14.0))
+	A = bars.shot
+	var rows: Array = F.rows()
+	var step := minf((W - 28.0) / 6.0, 66.0) if not wide else 66.0
+	var y := H - low - (150.0 if not wide else 52.0)
+	var x0 := W / 2.0 - step * 2.5
+	var shut := Vector2(W / 2.0, H - low - 56.0)
+	if wide:
+		x0 = W / 2.0 - step * 2.5 - 46.0
+		shut = Vector2(x0 + step * 5.0 + 88.0, y + 4.0)
+	var names := ["You", "Spirits", "Who", "Look", "Frame", "Film"]
+	var pics := ["", "", "team", "eye", "frame", "film"]
+	var cols := ["red", "red", "gold", "wind", "blue", "sky"]
+	var back := Rect2(x0 - step * 0.5 - 6.0, y - 36.0, step * 6.0 + 12.0, 84.0)
+	np("panel", back)
+	add_hot("card_photo", back, func(): pass)
+	for i in 6:
+		var c := Vector2(x0 + step * i, y - 6.0)
+		var ok: bool = F.usable(rows[i])
+		var was := A
+		if not ok: A *= 0.35
+		begin("ph%d" % i, c)
+		if i == 0: face("player", c, 47.0)
+		elif i == 1 and not game.G.party.is_empty(): face(game.G.party[0].id, c, 47.0, false, game.tales.form(game.G.party[0]))
+		else: disc(cols[i], pics[i] if pics[i] != "" else "paw", c, 20.0)
+		end()
+		fit(F.word(rows[i]) if ok else names[i], c + Vector2(0, 37), 12.5, step - 5.0, INK, 1)
+		A = was
+		if ok: add_hot("ph%d" % i, Rect2(c.x - step / 2.0, y - 34.0, step, 80.0), F.next.bind(rows[i]))
+		if not touch and ok: keycap(str(i + 1), c + Vector2(17, -21))
+	round_btn("shutter", "b_shutter", shut, 36 if not wide else 34, func(): game.queued["a"] = true)
+	round_btn("phx", "b_close", Vector2(W - 36.0, top + 24.0), 21, func(): game.queued["b"] = true)
+	if not touch:
+		tx("Space", shut + Vector2(0, 52 if not wide else 50), 12, CREAM, 1, tf, 1.6)
+		tx("Esc", Vector2(W - 36.0, top + 60.0), 12, CREAM, 1, tf, 1.6)
+	var t: float = game.frame - game.menus[-1].born
+	if F.n_taken == 0 and t < 420:
+		A = bars.shot * clampf((420.0 - t) / 40.0, 0.0, 1.0)
+		var say := "Drag to look round, pinch to zoom" if touch else "Drag or use the arrows to look round, scroll to zoom"
+		var sz := minf(15.0, 15.0 * (W - 110.0) / tw(say, 15.0))
+		tx(say, Vector2((W - 58.0) / 2.0 if not wide else W / 2.0, top + 30.0), sz, CREAM, 1, tf, 1.8)
+	A = 1.0
+	if F.flash > 0.0: draw_rect(Rect2(Vector2.ZERO, Vector2(W, H) * S), Color(1, 0.99, 0.95, F.flash * F.flash))
+
+
+# The border of a print or a postcard. It is part of the picture.
+func draw_photo_frame(F) -> void:
+	var f: String = F.word("frame")
+	if f == "No frame" or F.leaving: return
+	var short := minf(W, H)
+	var e := short * (0.045 if f == "Print" else 0.032)
+	var foot := short * (0.17 if f == "Print" else 0.032)
+	var paper := Color("#fffaf0")
+	for r in [Rect2(0, 0, W, e), Rect2(0, H - foot, W, foot), Rect2(0, 0, e, H), Rect2(W - e, 0, e, H)]:
+		draw_rect(Rect2(r.position * S, r.size * S), paper)
+	var line := maxf(1.0, S)
+	draw_rect(Rect2(Vector2(e, e) * S, Vector2(W - e * 2.0, H - e - foot) * S), Color(0.36, 0.23, 0.13, 0.30), false, line)
+	if f == "Print":
+		var sz := foot * 0.30
+		fit(F.place(), Vector2(W / 2.0, H - foot * 0.42), sz, W - e * 2.0 - sz * 4.0, INK, 1)
+		for sx in [-1, 1]: pic("i_knot", Vector2(W / 2.0 + sx * (minf(tw(F.place(), sz), W - e * 2.0 - sz * 4.0) / 2.0 + sz * 1.1), H - foot * 0.42 - sz * 0.33), sz * 1.1, RED)
+		return
+	var lw := short * 0.30
+	var lh := lw * logo.get_height() / logo.get_width()
+	draw_texture_rect(logo, Rect2(Vector2(e * 2.0, e * 1.8) * S, Vector2(lw, lh) * S), false)
+	tx(F.place(), Vector2(W - e * 2.4, H - foot - short * 0.035), short * 0.044, CREAM, 2, tf, 2.4)
+
+
 func draw_menus() -> void:
 	if game.menus.is_empty():
 		if game.card != null: draw_list(game.card, false)
@@ -600,6 +730,7 @@ func draw_menus() -> void:
 		"battle": pass
 		"title": draw_title_menu(m)
 		"map": draw_map(m)
+		"photo": draw_photo()
 		"book": draw_book(m)
 		"pair": draw_pair(m)
 		"rack": draw_rack(m)
@@ -927,9 +1058,9 @@ func draw_summary() -> void:
 	draw_style(Rect2(x, y, 124, 124), 22, RING[sp.ring].lerp(Color.WHITE, 0.55))
 	face(s.id, Vector2(x + 62, y + 62), 122, false, game.tales.form(s))
 	var tx0 := x + 138.0
-	fit(game.nice(sp.name), Vector2(tx0, y + 26), 24, cw - 170)
+	fit(game.nice(s.get("nick", sp.name)), Vector2(tx0, y + 26), 24, cw - 170)
 	disc(sp.ring, game.ring_icon(sp.ring), Vector2(tx0 + 11, y + 46), 11)
-	tx(sp.ring.capitalize() + " spirit", Vector2(tx0 + 28, y + 51), 14, SUB, 0, bf)
+	tx((game.nice(sp.name) + ", " + sp.ring if s.has("nick") else sp.ring.capitalize()) + " spirit", Vector2(tx0 + 28, y + 51), 14, SUB, 0, bf)
 	tx("Lv %d" % s.lv, Vector2(tx0, y + 78), 17)
 	var a: int = game.exp_for(s.lv)
 	var b: int = game.exp_for(s.lv + 1)
@@ -1025,6 +1156,7 @@ func draw_hud() -> void:
 			fit("%s  Lv %d" % [nm, s.lv], r.position + Vector2(37, 17), 12.5, 88)
 			var v: float = s.hp / float(game.max_hp(s))
 			bar(Rect2(r.position + Vector2(36, 22), Vector2(84, 9)), glide("pal", v), hp_col(v))
+			if not game.world.indoor: hour_dial(Vector2(174, y + 93))
 		var bx := W - 38.0
 		round_btn("bag", "b_bag", Vector2(bx, y + 28), 23, func(): if world_open(): game.queued["bag"] = true)
 		round_btn("menu", "b_menu", Vector2(bx - 57, y + 28), 23, func(): if world_open(): game.queued["start"] = true)
@@ -1237,7 +1369,10 @@ func draw_book(m: Dictionary) -> void:
 	var ids: Array = m.items
 	var F: Dictionary = game.G.flags
 	var r := _card(m, minf(W - 24.0, 700.0 if wide else 440.0), minf(H - top - low - 8.0, 470.0 if wide else 660.0))
-	tx("%d of %d befriended" % [F.friends.size(), ids.size()], Vector2(r.end.x - 30, r.position.y - 17), 13.5, SUB, 2, bf)
+	var hid: int = game.tracks.count()
+	var tally: String = "%d of %d befriended" % [F.friends.size(), ids.size()]
+	if hid > 0 or F.get("track_tip", false): tally = "%d of %d friends, %d of 7 hidden" % [F.friends.size(), ids.size(), hid]
+	tx(tally, Vector2(r.end.x - 30, r.position.y - 17), 13.5 * minf(1.0, (r.size.x - 162.0) / maxf(tw(tally, 13.5, bf), 1.0)), SUB, 2, bf)
 	var cols: int = m.cols
 	var gw := 292.0 if wide else r.size.x
 	var cw := (gw - 7.0 * (cols - 1)) / cols
@@ -1301,7 +1436,9 @@ func draw_book(m: Dictionary) -> void:
 	var facts := [["i_map", "Found in", G.homes(id)]]
 	if G.homes(id) == "": facts = [["i_map", "Found in", "The heart of the Blight" if id == "magatsu" else ("It found you" if id == "kohaku" else ("A long night, ended" if id == "naobi" else "Kaito's side"))]]
 	if fav != "" and F.friends.has(id): facts.append(["i_heart", "Loves", game.nice(game.D.items[fav].name)])
+	if game.day.when(id) != "": facts.append(["hour%d" % game.day.OUT[id].find(game.day.OUT[id].max()), "Comes out", game.day.when(id)])
 	facts.append(["i_paw", "On the road", game.D.field[sp.ring].about.to_lower()])
+	if game.tracks.hint(id) != "": facts.append(["i_paw", "In hiding" if not game.tracks.found_kind(id) else "Hidden friend", game.tracks.hint(id)])
 	var mk: String = game.masks.of(id)
 	if mk != "" and F.friends.has(id):
 		facts.append(["i_star", "Its gift", game.masks.ALL[mk].name + ("" if game.masks.has(mk) else ", at bond %d" % game.masks.TRUST)])
@@ -1356,11 +1493,15 @@ func hp_card(r: Rect2, icon: String, icol: Color, n: String, hp: float, mx: int,
 
 
 # One choice in a column: a coloured badge, its name, and what it does.
-func choice(id: String, r: Rect2, dcol: String, icon: String, t: String, sub: String, on: bool, key: String, tag := 0) -> void:
+func choice(id: String, r: Rect2, dcol: String, icon: String, t: String, sub: String, on: bool, key: String, tag := 0, sky := 0) -> void:
 	begin(id, r.get_center())
 	np("row_on" if on or down(id) > 0.0 else "row", r)
 	var cy := r.get_center().y
 	disc(dcol, icon, Vector2(r.position.x + 22, cy), 14.5)
+	var sc := SUB
+	if sky != 0:   # the weather lifts it, or holds it down
+		pic("hour5" if sky_last == "mist" else "hour4", Vector2(r.position.x + 32, cy + 11), 18)
+		sc = Color("#3b7fb8") if sky > 0 else Color("#a5442f")
 	var x := r.position.x + 43.0
 	var right := r.end.x - 10.0
 	if key != "" and not touch and wide:
@@ -1368,7 +1509,7 @@ func choice(id: String, r: Rect2, dcol: String, icon: String, t: String, sub: St
 		right -= 14.0
 	fit(t, Vector2(x, cy - 1.5), 15.5, right - x)
 	if tag == 0:
-		fit(sub, Vector2(x, cy + 14), 11.5, right - x, SUB, 0, bf)
+		fit(sub, Vector2(x, cy + 14), 11.5, right - x, sc, 0, bf)
 	else:   # strong or weak against this foe
 		var word := "Strong" if tag > 0 else "Weak"
 		var w := tw(word, 11) + 23.0
@@ -1376,7 +1517,7 @@ func choice(id: String, r: Rect2, dcol: String, icon: String, t: String, sub: St
 		draw_style(Rect2(x - 1, cy + 3, w, 15.5), 7, c)
 		pic("i_down", Vector2(x + 9, cy + 10.7), 9.5, CREAM, PI if tag > 0 else 0.0)
 		tx(word, Vector2(x + 16.5, cy + 14.7), 11, CREAM)
-		fit(sub, Vector2(x + w + 6, cy + 14), 11.5, right - x - w - 6, SUB, 0, bf)
+		fit(sub, Vector2(x + w + 6, cy + 14), 11.5, right - x - w - 6, sc, 0, bf)
 	end()
 
 
@@ -1409,6 +1550,7 @@ func draw_battle() -> void:
 		var v: float = B.foe_hp / float(game.max_hp(B.enemy))
 		bar(Rect2(fr.position + Vector2(54, 33), Vector2(fw - 68, 13)), v, Color("#a05ad8") if B.blighted and not B.calm else hp_col(v))
 		stages(B.foe_stage, fr.position + Vector2(6, 73))
+		sky_mark(fr.end - Vector2(2, 2), 32.0, B.area)
 		if B.team.size() > 1:
 			for i in B.team.size():
 				pic("i_paw", fr.position + Vector2(fw - 14 - (B.team.size() - 1 - i) * 17, 70), 14, CREAM if i >= B.foe_i else Color(0.3, 0.2, 0.15, 0.6))
@@ -1456,7 +1598,12 @@ func draw_battle() -> void:
 			var r := Rect2(ar[1].position.x + (push if wide else 0.0), y0 - (n - i) * (hm + gap) + gap if wide else y0 + i * (hm + gap), cw, hm)
 			var tag := 0
 			if int(game.D.moves[mid].power) > 0: tag = game.versus(d.ring, B.enemy.id)
-			choice(id, r, d.ring, d.i, d.t, d.right, row == 1 and cur == i and not touch, str(i + 1), tag)
+			var sky := 0
+			if int(game.D.moves[mid].power) > 0:
+				var f: float = game.weather.force(d.ring, B.area)
+				sky = 1 if f > 1.0 else (-1 if f < 1.0 else 0)
+				if sky != 0: d.right = "Power %d" % roundi(int(game.D.moves[mid].power) * f)
+			choice(id, r, d.ring, d.i, d.t, d.right, row == 1 and cur == i and not touch, str(i + 1), tag, sky)
 			if row == 1 and cur == i and not touch: focus_ring(r, 11)
 			if m != null: add_hot(id, r.grow(gap / 2.0), func(): m.tap = ["move", i])
 		A = 1.0

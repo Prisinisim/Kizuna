@@ -21,6 +21,7 @@ varying vec4 rt;
 void vertex() {
 	mt = unpack(CUSTOM0.x); op = VERTEX; on = NORMAL; vc = vec4(s2l(COLOR.rgb), COLOR.a); rt = INSTANCE_CUSTOM;
 	if (rig) { vec3 v = VERTEX, n = NORMAL; pose(CUSTOM1.x, v, n); VERTEX = v; NORMAL = n; }
+	if (!rig) VERTEX *= stays(MODEL_MATRIX);
 	if (mt.w > 0.0 && mt.z != 4.0) {
 		vec3 o = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float t = TIME * 1.6 + o.x * 0.9 + o.z * 0.7;
 		VERTEX.x += mt.w * 0.10 * (sin(t) + 0.5 * sin(t * 2.3 + o.y * 3.0)); VERTEX.z += mt.w * 0.06 * sin(t * 1.3 + 1.7);
@@ -48,6 +49,7 @@ void fragment() {
 	vec3 a = vc.rgb * ((k == 2) ? vec3(1.0) : s2l(at.rgb)) * (cut ? vec3(1.0) : tint.rgb);
 	if (cut && k == 14) { vec3 rc = s2l(rt.rgb); a = rc * pow(dot(a, vec3(0.3, 0.5, 0.2)) * 7.0, 1.45) * 0.92; }
 	float gl = mt.x, ao = vc.a, det = 0.5;
+	if (wet.x > 0.0 && k != 12) soak(a, gl, smoothstep(-0.25, 0.55, N.y) * sky_in * (k == 3 ? 0.0 : (rig ? 0.45 : 1.0)));
 	if (k == 1 || k == 2 || k == 4 || (k > 5 && k < 10) || k > 12) {
 		vec3 aw = pow(abs(on), vec3(4.0)); aw /= aw.x + aw.y + aw.z;
 		vec3 q = op * dscale; if (k == 2 || k == 4) q *= vec3(1.3, 0.45, 1.3); if (k == 6) q *= 0.42;
@@ -72,7 +74,7 @@ void fragment() {
 	// skin and fur let light through and never go grey in the shade
 	if (k == 3) L += vec3(0.20, 0.055, 0.03) * (1.0 - dm * 0.6) * mix(0.4, 1.0, ao) * (0.4 + 0.6 * lsh);
 	vec3 kd = key_pos - wp; float kl = length(kd); kd /= kl;
-	L += key_col * clamp((dot(N, kd) + wr) / (1.0 + wr), 0.0, 1.0) / (1.0 + kl * kl * 0.12) * sao;
+	L += key_col * clamp((dot(N, kd) + wr) / (1.0 + wr), 0.0, 1.0) / (1.0 + kl * kl * key_fall) * sao;
 	vec3 c = a * L;
 	if (k == 3) c += a * vec3(0.55, 0.11, 0.05) * clamp(dm * (1.0 - dm) * 3.2, 0.0, 1.0) * sun_col * 0.45 * lsh;
 	// polish: a tight highlight from the sun, and the whole sky mirrored softly in whatever is smooth
@@ -97,7 +99,8 @@ void fragment() {
 		c = a * (0.50 + 0.42 * clamp(L, 0.0, 1.3));
 		if (blink > 0.0) { float cv = fract(UV.y * 5.3333333), ld = mix(-0.05, 0.86, blink); vec3 lc = s2l(lidc.rgb) * clamp(L, 0.0, 1.4) * 0.92; c = mix(c, lc, step(cv, ld)); c = mix(c, vec3(0.05, 0.02, 0.02), smoothstep(0.10, 0.05, abs(cv - ld))); }
 	}
-	c += a * mt.y * 4.0 * glowk * mix(1.0, at.a, lit);
+	c += a * mt.y * 4.0 * mix(1.0, at.a, lit);
+	if (glowk > 1.0 && mt.y > 0.015) { float lk = clamp(glowk - 1.0, 0.0, 1.0); c = mix(c, a * vec3(1.30, 0.70, 0.24) * (0.92 + 0.08 * sin(TIME * 1.7 + wp.x * 2.0 + wp.z)) * (0.80 + 0.35 * abs(N.z)) + mt.y * vec3(1.2, 0.7, 0.3), lk * 0.92); }
 	if (dissolve > 0.0) { if (texture(detail, op.xy * 2.0 + op.z).b < dissolve * 1.1) discard; }
 	ALBEDO = finish(c, far);
 }

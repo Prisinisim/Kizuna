@@ -13,8 +13,8 @@ const KEYMAP = {
 	KEY_Z: "a", KEY_SPACE: "a", KEY_J: "a",
 	KEY_X: "b", KEY_BACKSPACE: "b", KEY_K: "b",
 	KEY_ENTER: "start", KEY_KP_ENTER: "start", KEY_ESCAPE: "start",
-	KEY_TAB: "select", KEY_B: "bag", KEY_I: "bag", KEY_M: "map", KEY_F: "mask",
-	KEY_1: "k1", KEY_2: "k2", KEY_3: "k3", KEY_4: "k4",
+	KEY_TAB: "select", KEY_B: "bag", KEY_I: "bag", KEY_M: "map", KEY_F: "mask", KEY_T: "rest", KEY_P: "photo",
+	KEY_1: "k1", KEY_2: "k2", KEY_3: "k3", KEY_4: "k4", KEY_5: "k5", KEY_6: "k6",
 }
 const PIXELS := [650000.0, 1120000.0, 2600000.0]   # the most 3D dots drawn at each picture setting
 
@@ -35,6 +35,9 @@ var ease_off := 1.0       # drops when the device can't keep up
 var slow := 0.0
 var count := 0
 var settle := 60          # frames to ignore after something was built
+const LAWN := Color(0.20, 0.34, 0.14)
+var env: Environment
+var sharp := false        # for the moment a photo is taken, draw every dot
 var lite := false         # the page asked for the light setting, after a load that failed
 # The loading card, shown while the next place is built.
 var veil := 0.0
@@ -53,9 +56,9 @@ func _ready() -> void:
 	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	stage.positional_shadow_atlas_size = 0
 	add_child(stage)
-	var env := Environment.new()
+	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.20, 0.34, 0.14)
+	env.background_color = LAWN
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	var we := WorldEnvironment.new()
@@ -127,6 +130,8 @@ const TONES := {
 	"dusk": {"rich": 1.12, "cool": Vector3(0.95, 0.97, 1.10), "warm": Vector3(1.05, 0.99, 0.98), "glow": 0.75, "rays": 0.0},
 	"night": {"rich": 1.12, "cool": Vector3(0.92, 0.98, 1.12), "warm": Vector3(1.05, 1.0, 0.94), "glow": 0.90, "rays": 0.0},
 	"moon": {"rich": 1.12, "cool": Vector3(0.92, 0.99, 1.10), "warm": Vector3(1.02, 1.0, 0.98), "glow": 0.90, "rays": 0.030},
+	"rain": {"rich": 1.04, "cool": Vector3(0.93, 1.0, 1.07), "warm": Vector3(1.03, 1.0, 0.98), "glow": 0.62, "rays": 0.0},
+	"mist": {"rich": 1.02, "cool": Vector3(0.97, 1.0, 1.04), "warm": Vector3(1.02, 1.0, 0.98), "glow": 0.70, "rays": 0.0},
 	"room": {"rich": 1.04, "cool": Vector3(0.98, 0.99, 1.04), "warm": Vector3(1.04, 1.0, 0.94), "glow": 0.55, "rays": 0.0},
 }
 func _tone(size: Vector2i) -> void:
@@ -141,16 +146,38 @@ func _tone(size: Vector2i) -> void:
 		soft[1].v.size = b
 		soft[0].m.set_shader_parameter("px", Vector2.ONE / Vector2(size))
 		soft[1].m.set_shader_parameter("px", Vector2.ONE / Vector2(b))
-	var key := Look.now + showing
+	var key := "%s %s %.2f %s %s %.2f" % [Look.tones[0], Look.tones[1], Look.tones[2], showing, Look.tones[3], Look.tones[4]]
+	key += " film%d" % (game.photo.idx("film") if game.photo.on else -1)
 	if key != toned:
 		toned = key
-		var t: Dictionary = TONES.get(Look.now, TONES.day)
+		var t: Dictionary = TONES.get(Look.tones[0], TONES.day).duplicate()
+		var t2: Dictionary = TONES.get(Look.tones[1], TONES.day)
+		for n in t: t[n] = lerp(lerp(t[n], t2[n], Look.tones[2]), TONES[Look.tones[3]][n], Look.tones[4] * 0.8)
 		for n in t: post.set_shader_parameter(n, t[n])
 		post.set_shader_parameter("focus", Vector2(0.17, 0.13) if showing == "world" and Look.now != "room" else Vector2(0.10, 0.10))
 		if showing != "world":
 			post.set_shader_parameter("rays", 0.0)
 			post.set_shader_parameter("glow", t.glow * 0.40)
 		post.set_shader_parameter("punch", (0.12 if Look.now == "room" else 0.30) if showing == "world" else 0.30)
+		post.set_shader_parameter("corner", 0.13)
+		if game.photo.on:
+			var ph: float = 0.30 if Look.now != "room" else 0.12
+			match game.photo.word("film"):
+				"Dreamy":
+					post.set_shader_parameter("focus", Vector2(0.40, 0.24))
+					post.set_shader_parameter("glow", t.glow + 0.55)
+					post.set_shader_parameter("punch", 0.06)
+				"Golden":
+					post.set_shader_parameter("warm", t.warm * Vector3(1.10, 1.01, 0.80))
+					post.set_shader_parameter("cool", t.cool * Vector3(1.06, 0.98, 0.92))
+					post.set_shader_parameter("punch", ph * 0.7)
+					post.set_shader_parameter("corner", 0.26)
+				"Ink":
+					post.set_shader_parameter("rich", 0.0)
+					post.set_shader_parameter("warm", Vector3(1.05, 1.0, 0.90))
+					post.set_shader_parameter("cool", Vector3(1.0, 0.98, 0.95))
+					post.set_shader_parameter("punch", 0.75)
+					post.set_shader_parameter("corner", 0.30)
 	if showing == "world": post.set_shader_parameter("drift", Vector2(w3d.cam.position.x * 0.7, 0.0))
 
 
@@ -219,6 +246,7 @@ func _process(delta: float) -> void:
 	if showing == "arena" and game.B != null and not ui.wide and ui.bars.get("bsheet", 0.0) > 0.995:
 		crop = clampf((ui.battle_sheet().position.y + 34.0) / ui.H, 0.3, 1.0)
 	var most: float = PIXELS[ui.quality] * ease_off * (0.6 if lite else 1.0)
+	if sharp: most = maxf(most, 4.4e6)
 	scale3 = minf(1.0, sqrt(most / (win.x * win.y)))
 	var size := Vector2i(maxi(int(win.x * scale3), 2), maxi(int(win.y * scale3 * crop), 2))
 	if stage.size != size: stage.size = size

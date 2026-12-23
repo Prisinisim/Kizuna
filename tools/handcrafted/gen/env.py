@@ -71,6 +71,12 @@ def chochin(name='chochin'):
     from atlas import CELL
     for sg in(1,): m,uv=patch(f,.5,1.62,.13,.13,CELL['markr'],9,1.,.010); K.raw('m',m,'#ffffff','glow',.1,.16,uv=uv,ao=False)
     return K
+def lantern(name='lantern'):
+    """a small paper lantern on a stick, held out in front. origin: the hand"""
+    K=K_(name); K.a('st',cyl((0,-.02,-.10),(0,.36,.46),.016,.012,.004),'wood2','wood',(-.1,-.1,-.2),(.1,.5,.6),60,60)
+    c=A(0,.16,.44); prof=lambda y:.120*np.sqrt(np.maximum(1-(y/.17)**2*.70,0)); f=lambda P:(lambda y,r:smax((r-prof(y)-.004*np.cos(y*2*np.pi/.040))*.8,np.abs(y)-.125,.012))(P[:,1]-c[1],np.hypot(P[:,0]-c[0],P[:,2]-c[2]))
+    K.a('lan',f,'#ffe6b0','lit',c-.2,c+.2,70,700,emis=.24,aor=.1)
+    K.a('cap',U(0,cyl(c+A(0,.115,0),c+A(0,.145,0),.068,None,.006),cyl(c-A(0,.145,0),c-A(0,.115,0),.068,None,.006),cyl(c+A(0,.145,0),c+A(0,.20,0),.007,None)),'red','redw',c-.2,c+.25,60,160); return K
 def house(name,cells=4,door=1,roof='thatch',seed=0,noren='indigo',sign=False):
     """cells wide, 3 deep. origin: middle of the footprint; front wall faces +z"""
     K=K_(name); w=cells/2-.28; d=1.12; h=1.22; b=.22; dx=(door+.5)-cells/2; rng=np.random.default_rng(seed)
@@ -178,6 +184,28 @@ def signp(name='sign'):
     K.a('b',box((0,.60,.045),(.40,.21,.028),.015),lambda V,N:two('#d8ab6c','#c08f50',noise3(V*A(0,9,0),1,4)),'wood',(-.5,.3,-.1),(.5,.9,.2),50,90); p=np.radians(28)
     K.a('r',lambda P:smax(smax((np.abs(P[:,2]-.03)-.17)*np.sin(p)+(P[:,1]-.90)*np.cos(p),-((np.abs(P[:,2]-.03)-.17)*np.sin(p)+(P[:,1]-.85)*np.cos(p)),.01),np.abs(P[:,0])-.48,.01),'thatch','thatch',(-.6,.7,-.3),(.6,1.1,.3),70,120)
     ms=[sweep([(x,.72,.078),(x+.005,.60,.080),(x-.003,.50,.078)],.014,.003,6,(0,0,1),seg=4,prof=(.8,1,.4)) for x in(-.22,-.10,.02,.14,.25)]; K.st('ink',join(ms),'#4a3226','plain',ao=False); return K
+def den():
+    """a snug hollow under a mossy mound: a round dark doorway with roots curling round it, a few stones, a mushroom"""
+    K=K_('den'); hole=lambda P:np.maximum(np.hypot(P[:,0]*1.0,(P[:,1]-.21)*1.02)-.235,.02-P[:,2])
+    lump=lambda P:smax(U(.12,ell((0,.17,-.06),(.50,.46,.42)),ell((-.27,.10,.04),(.26,.26,.28)),ell((.28,.08,.02),(.24,.24,.29)))(P)+.035*(fbm(P,4.2,2,3)-.5),-P[:,1]-.02,.02)
+    earth=lambda V,N:two('#7a5a3c','#4a3323',ss(.45,.05,V[:,1])*.6+.4*noise3(V,9,2))
+    top=mossy('#7a5a3c',2,1.,.30,.48,2.6)
+    def col(V,N):
+        c=top(V,N); r=np.hypot(V[:,0],V[:,1]-.21); return lerp(c,srgb('#1d1420'),ss(.265,.205,r)*(V[:,2]>.0))
+    K.a('m',Sub(lump,hole,.03),col,'plain',(-.62,-.04,-.56),(.62,.74,.46),130,1500,gloss=.06)
+    ar=[(.262*np.cos(t),.21+.255*np.sin(t),.37-.05*np.sin(t)) for t in np.linspace(-.25,np.pi+.25,9)]
+    rope=lambda pts,r0,r1,nm,c='#8a5f3b':K.st(nm,sweep(spline(pts,40),r0,r1,40),c,'bark')
+    rope(ar,.050,.038,'r0')
+    rope([(-.60,.02,.20),(-.42,.20,.30),(-.27,.38,.34),(-.05,.50,.33),(.14,.55,.25)],.040,.018,'r1','#7b5333')
+    rope([(.58,.02,.22),(.45,.12,.33),(.30,.24,.375),(.24,.40,.35),(.33,.53,.22)],.036,.014,'r2','#95683f')
+    rope([(-.30,.0,.46),(-.24,.09,.41),(-.262,.20,.39)],.034,.028,'r3','#7b5333')
+    K.a('s',U(.01,ell((-.36,.02,.40),(.10,.07,.09)),ell((.37,.02,.42),(.12,.08,.10)),ell((.50,.02,.32),(.07,.05,.07))),mossy('stone',5,.7),'stone',(-.6,-.03,.2),(.7,.14,.6),110,420)
+    K.a('ms',U(.01,cyl((.44,.18,.16),(.46,.33,.18),.026,.020,.01),cyl((.36,.30,.10),(.36,.42,.11),.022,.016,.01)),'#f6ecd6','plas',(.3,.1,0),(.6,.5,.3),90,160)
+    cap=lambda c,r:(lambda P:smax(ell(c,(r,r*.78,r))(P),c[1]-.008-P[:,1],.012))
+    K.a('mc',U(0,cap((.46,.33,.18),.085),cap((.36,.42,.11),.062)),lambda V,N:lerp(srgb('#d8452b'),srgb('#fff3df'),(noise3(V,17,3)>.68).astype(float)),'plain',(.25,.2,0),(.65,.6,.35),110,420,gloss=.4)
+    for i,(x,yy,z) in enumerate([(-.33,.40,.22),(-.16,.60,.05),(.05,.62,.10)]):
+        K.a('f%d'%i,U(.004,*[ell((x+.030*np.cos(a),yy+.028*np.sin(a),z+.03),(.021,.021,.012)) for a in np.arange(5)*2*np.pi/5]),'#ffffff','plas',(x-.08,yy-.08,z-.04),(x+.08,yy+.08,z+.1),60,90); K.st('c%d'%i,sweep(A((x,yy,z+.036),(x,yy,z+.052)),.013,.006,3),'gold','plain')
+    return K
 def chest(name,opened=False):
     """a proper treasure chest: planked wood, a round lid, broad gold bands with rivets, corner caps, a big lock"""
     K=K_(name); w,d,h=.40,.27,.31; G='#dc9a2c'; W1,W2=('#a8602c','#7c4120')
@@ -270,7 +298,30 @@ def bramble(name='bramble'):
     K.st('v',join(ms),lambda V,N:two('#5a3a4a','#8a5560',ss(.2,.8,V[:,1])),'bark',aor=.2); lv=[]
     for i in range(46): c=A(g.uniform(-.46,.46),g.uniform(.08,.72),g.uniform(-.46,.46)); d=norm(g.normal(size=3)+A(0,.4,.2)); s=norm(np.cross(d,g.normal(size=3))); n=np.cross(s,d); l=.13; V=np.array([c-d*l,c+s*l*.5+n*.02,c+d*l,c-s*l*.5+n*.02]); lv.append((V,np.tile(norm(n+A(0,.6,.3)),(4,1)),np.array([(0,1,2),(0,2,3),(0,2,1),(0,3,2)])))
     K.st('l',join(lv),lambda V,N:two('#3f7a3a','#7fae45',noise3(np.floor(V*7),1,3)),'cloth',ao=False,wind=.25); bs=[(c:=A(g.uniform(-.4,.4),g.uniform(.3,.75),g.uniform(-.4,.4)),ell(c,.045))[1] for _ in range(7)]; K.a('be',U(0,*bs),'#c02a4a','plain',(-.5,.2,-.5),(.5,.9,.5),70,220,gloss=.6); return K
-R={'torii':torii,'toro':toro,'chochin':chochin,'fence':fence,'shrine':shrine,'sign':signp,'chest':lambda n:chest(n),'chest_open':lambda n:chest(n,True),'bridge':bridge,'step':step,'slab':slab,'bench':bench,'barrel':barrel,'flag':koi,'bramble':bramble,
+def wagasa(name='wagasa_r',main='#c92f2a',ring='#fbf1dc',core='#8e1f22',edge='#8e1f22'):
+    """a paper umbrella. origin: the hand; it stands along +y"""
+    K=K_(name); H=.98; R=.74; n=22; m=n*2; prof=[(.035,.0),(.09,-.012),(.24,-.050),(.38,-.095),(.40,-.102),(.54,-.150),(.56,-.157),(.70,-.215),(.735,-.232)]
+    def skin(off,flip):
+        V=[];C=[]
+        for r,y in prof:
+            for k in range(m): a=k*2*np.pi/m; dip=(k%2)*.020*(r/R)**1.3; q=r*(1-(k%2)*.035*(r/R)); V.append((np.cos(a)*q,H+y-dip-off,np.sin(a)*q))
+        F=[]
+        for i in range(len(prof)-1):
+            for k in range(m): a=i*m+k; b=i*m+(k+1)%m; c=a+m; d=b+m; F+=[(a,c,b),(b,c,d)] if flip else [(a,b,c),(b,d,c)]
+        V=np.array(V,float); F=np.array(F); fn=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); s=np.sign(fn[:,1].mean())
+        if (s>0)==flip: F=F[:,::-1]; fn=-fn
+        N=np.zeros_like(V); [np.add.at(N,F[:,j],fn) for j in range(3)]; N/=np.linalg.norm(N,axis=1,keepdims=True); return V,N,F
+    def col(k): 
+        def f(V,N):
+            r=np.hypot(V[:,0],V[:,2]); c=np.tile(srgb(main),(len(V),1)); c[(r>.355)&(r<.548)]=srgb(ring); c[r<.12]=srgb(core); c[r>.715]=srgb(edge); a=np.arctan2(V[:,2],V[:,0])*n/(2*np.pi); return c*(k*(1.0-.16*(np.abs(a-np.round(a))>.25)))[:,None]
+        return f
+    K.st('top',skin(0,False),col(1.0),'cloth',ao=False,gloss=.34); K.st('in',skin(.014,True),col(.74),'cloth',ao=False)
+    ribs=[]
+    for k in range(n):
+        a=k*2*np.pi/n; d=A(np.cos(a),0,np.sin(a)); ribs.append(sweep([d*r+A(0,H+y-.024,0) for r,y in(prof[1],prof[4],prof[8])],.008,.007,3,seg=3,smooth=False)); ribs.append(sweep([A(0,H-.34,0)+d*.03,d*.40+A(0,H-.118,0)],.006,.006,2,seg=3,smooth=False))
+    K.st('ribs',join(ribs),'#d8b36a','bamboo',ao=False); K.a('st',U(.0,cyl((0,-.16,0),(0,H-.02,0),.016,None,.003),cyl((0,H-.38,0),(0,H-.31,0),.034,None,.006)),'#9a6a3c','wood',(-.1,-.25,-.1),(.1,H,.1),80,90)
+    K.a('cap',U(.0,cyl((0,H-.012,0),(0,H+.03,0),.055,.03,.008),cyl((0,H,0),(0,H+.075,0),.013,None,.003),cyl((0,-.18,0),(0,-.08,0),.022,None,.005)),'#2b2836','blk',(-.12,-.25,-.12),(.12,H+.2,.12),110,160); return K
+R={'torii':torii,'den':lambda n:den(),'wagasa_r':wagasa,'wagasa_b':lambda n:wagasa(n,'#2f56a8','#fbf1dc','#1d2f66','#1d2f66'),'wagasa_y':lambda n:wagasa(n,'#e9b53c','#fff6df','#a8542a','#a8542a'),'wagasa_v':lambda n:wagasa(n,'#7d5aa6','#fbeef2','#4a3170','#4a3170'),'toro':toro,'chochin':chochin,'lantern':lantern,'fence':fence,'shrine':shrine,'sign':signp,'chest':lambda n:chest(n),'chest_open':lambda n:chest(n,True),'bridge':bridge,'step':step,'slab':slab,'bench':bench,'barrel':barrel,'flag':koi,'bramble':bramble,
  'rock1':lambda n:rock(n,3,(.20,.16,.18),220),'rock2':lambda n:rock(n,8,(.30,.22,.26),280),'boulder':lambda n:rock(n,5,(.52,.52,.48),520),
  'pillar':pillar,'andon':lampstand,'bucket':bucket,'cushion':cushion}
 for rf in('thatch','tile'):

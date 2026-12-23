@@ -73,17 +73,30 @@ const MOODS := {
 }
 static func mood(n: String) -> void:
 	now = n
+	tones = [n, n, 0.0, "rain", 0.0]
 	var m: Dictionary = MOODS[n]
 	g("sun_dir", m.dir.normalized()); g("sun_col", m.sun); g("sky_col", m.sky); g("gnd_col", m.gnd); g("fog_col", m.fog); g("lamp_col", m.lamp)
-	g("key_pos", Vector3(0, 9, 0)); g("key_col", Vector3.ZERO)
+	unlamp()
+static func unlamp() -> void:
+	g("key_pos", Vector3(0, 9, 0)); g("key_col", Vector3.ZERO); g("key_fall", 0.12)
 # the way shade falls on each map is painted in: how far it drifts for every step of height
 const BAKED := {"day": Vector3(-0.50, 0.70, 0.52), "golden": Vector3(-0.62, 0.60, 0.48), "dusk": Vector3(-0.55, 0.62, 0.55), "night": Vector3(-0.50, 0.70, 0.52), "moon": Vector3(0.45, 0.76, 0.46)}
 const CLOUDS := {"day": 0.20, "golden": 0.24, "dusk": 0.20}
 static var now := "day"
-static func ground_map(t: Texture2D, rect: Rect2, s: Texture2D = null) -> void:
+static var tones := ["day", "day", 0.0, "rain", 0.0]   # the picture's colours: between this one and that one
+static var drift := Vector4()
+static func light(m: Dictionary) -> void:   # the living day: see day.gd
+	now = "hour"
+	tones = m.tones + [m.get("wt", "rain"), m.get("w", 0.0)]
+	g("sun_dir", m.dir); g("sun_col", m.sun); g("sky_col", m.sky); g("gnd_col", m.gnd); g("fog_col", m.fog); g("lamp_col", m.lamp)
+	if drift.w != m.c: drift.w = m.c; g("slope", drift)
+const HOURS := {"m": Vector3(0.58, 0.62, 0.46), "e": Vector3(-0.70, 0.56, 0.44)}
+static func ground_map(t: Texture2D, rect: Rect2, s: Texture2D = null, d := Vector3.ZERO) -> void:
 	keep = [t, s]
-	var d: Vector3 = BAKED.get(now, BAKED.day)
-	g("slope", Vector4(-d.x / d.y * 0.8, -d.z / d.y * 0.8, 1.0 if s else 0.0, CLOUDS.get(now, 0.0)))
+	var cl: float = drift.w if d != Vector3.ZERO else CLOUDS.get(now, 0.0)
+	if d == Vector3.ZERO: d = BAKED.get(now, BAKED.day)
+	drift = Vector4(-d.x / d.y * 0.8, -d.z / d.y * 0.8, 1.0 if s else 0.0, cl)
+	g("slope", drift)
 	if s: g("smap", s.get_rid()); g("smap_rect", Vector4(rect.position.x, rect.position.y, 1.0 / rect.size.x, 1.0 / rect.size.y))
 	g("lmap", t.get_rid()); g("lmap_rect", Vector4(rect.position.x, rect.position.y, 1.0 / rect.size.x, 1.0 / rect.size.y))
 static func no_map() -> void:

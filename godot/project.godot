@@ -87,11 +87,23 @@ key_pos={
 "type": "vec3",
 "value": Vector3(1.6, 2.2, 2.6)
 }
+wet={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+key_fall={
+"type": "float",
+"value": 0.12
+}
 key_col={
 "type": "vec3",
 "value": Vector3(1.9, 1.35, 0.95)
 }
 see={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+shot={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }

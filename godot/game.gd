@@ -22,6 +22,7 @@ var D: Dictionary = Data.DATA
 var guide               # knows the way: guide.gd
 var tales               # how spirits grow: tales.gd
 var masks               # spirit masks: masks.gd
+var photo               # photo mode: photo.gd
 var blades              # swords forged from two spirits: blades.gd
 var forge = null        # the forging scene, while it plays
 var tale_card = null    # a page of a spirit's tale {s, head, big, verse, foot, form, born}
@@ -66,6 +67,9 @@ var region := ""
 var B = null           # battle state
 var TITLE := {"items": [], "cur": 0}
 var night := false     # the intro happens at night
+var day               # what time it is, and who is out
+var weather           # clear, rain or mist
+var tracks            # prints that lead to hidden spirits
 var ending = null      # a full-screen card: "chapter1" or "credits"
 var music_level := 7
 var sound_level := 7
@@ -84,6 +88,11 @@ func _ready() -> void:
 	blades = load("res://blades.gd").new()
 	blades.g = self
 	masks = load("res://masks.gd").new(self)
+	day = load("res://day.gd").new(self)
+	weather = load("res://weather.gd").new(self)
+	tracks = load("res://tracks.gd").new(self)
+	photo = load("res://photo.gd").new()
+	photo.g = self
 	_load_settings()
 	snd = preload("res://sound.gd").new()
 	add_child(snd)
@@ -120,9 +129,15 @@ func _physics_process(_delta: float) -> void:
 		player.was = at_px(player)
 		for n in world.npcs:
 			n.was = at_px(n)
+	if mode == "world" and not night and menus.is_empty() and (not busy or day.racing) and roam_hit == null:
+		roam_change()
 	if mode == "world" and not busy and not night and tb == null and menus.is_empty() and ending == null \
 			and summary == null and fade <= 0.0 and not world.is_empty():
 		roam_update()
+		day.pass_time()
+		weather.pass_time()
+		tracks.watch()
+	if not G.is_empty(): weather.ease(1.0 / 60.0)
 	tick.emit()
 
 
@@ -391,7 +406,7 @@ func make_spirit(id: String, lv: int) -> Dictionary:
 
 
 func name_of(s: Dictionary) -> String:
-	return SP(s.id).name
+	return s.get("nick", SP(s.id).name)
 
 
 func power_of(s: Dictionary) -> int:
@@ -410,7 +425,7 @@ func new_game() -> void:
 		"area": D.start_area,
 		"player": {"x": int(D.intro_start.x), "y": int(D.intro_start.y), "facing": D.intro_start.facing},
 		"party": [], "storage": [], "bag": D.start_items.duplicate(true), "gear": [], "equip": {},
-		"mon": int(D.start_mon), "sam": {"hp": 1}, "flags": fresh_flags(false), "masks": [], "mask": "",
+		"mon": int(D.start_mon), "sam": {"hp": 1}, "flags": fresh_flags(false), "masks": [], "mask": "", "hour": 6.4,
 	}
 
 
@@ -498,6 +513,7 @@ func load_game() -> bool:
 				G.equip[GR(g).slot] = g
 	blades.fix_save()
 	masks.fix_save()
+	tracks.fix_save()
 	return true
 
 
@@ -573,6 +589,7 @@ func setup_world() -> void:
 	goal_act = ""
 	goal_push = ""
 	masks.sleepers()
+	tracks.setup()
 	region = region_at(player.y)
 
 
@@ -600,7 +617,7 @@ func npc_at(x: int, y: int):
 
 func walkable(x: int, y: int) -> bool:
 	var t := tile_at(x, y)
-	return (not (t in D.solid) or masks.opens(t)) and npc_at(x, y) == null
+	return (not (t in D.solid) or masks.opens(t)) and npc_at(x, y) == null and not tracks.den_at(x, y)
 
 
 func region_info(y: int) -> Dictionary:
@@ -760,6 +777,13 @@ func world_loop() -> void:
 		if is_pressed("map"):
 			goal = []
 			await map_view()
+			continue
+		if is_pressed("rest") and G.flags.intro_done:
+			await day.rest()
+			continue
+		if is_pressed("photo"):
+			goal = []
+			await photo.open()
 			continue
 		if is_pressed("mask"):
 			masks.swap()
@@ -1034,7 +1058,7 @@ func clear_way(a: Vector2, b: Vector2) -> bool:
 
 func interesting(x: int, y: int) -> bool:
 	var key := "%d,%d" % [x, y]
-	if npc_at(x, y) != null or world.def.get("signs", {}).has(key) or world.def.get("doors", {}).has(key):
+	if npc_at(x, y) != null or tracks.den_at(x, y) or world.def.get("signs", {}).has(key) or world.def.get("doors", {}).has(key):
 		return true
 	var t: String = D.tiles[tile_at(x, y)]
 	if masks.verb(t) != "":
@@ -1079,6 +1103,8 @@ func action_name() -> String:
 		n = npc_at(fx + dv.x, fy + dv.y)
 	if n != null:
 		return "Battle" if n.get("roam", false) or n.id.begins_with("g_") else "Talk"
+	if tracks.den_at(fx, fy):
+		return "Look"
 	var key := "%d,%d" % [fx, fy]
 	if world.def.get("signs", {}).has(key):
 		return "Read"
@@ -1212,6 +1238,8 @@ func interact(cell = null) -> void:
 	var n = npc_at(fx, fy)
 	if n != null:
 		await talk(n)
+		return
+	if await tracks.look(fx, fy):
 		return
 	var t := tile_at(fx, fy)
 	var tname: String = D.tiles[t]
@@ -1384,15 +1412,15 @@ func master_event(n: Dictionary) -> void:
 
 # ------------------------------------------------------------------ wild spirits you can see
 func pick_wild(table: String) -> Dictionary:
-	var list: Array = D.wild[table]
-	var total := 0
+	var list: Array = day.table(table)
+	var total := 0.0
 	for w in list:
-		total += int(w.weight)
+		total += w.weight
 	var roll := randf() * total
 	var pick: Dictionary = list[0]
 	for w in list:
-		roll -= int(w.weight)
-		if roll < 0:
+		roll -= w.weight
+		if roll < 0.0:
 			pick = w
 			break
 	return {"spirit": pick.spirit, "lv": randi_range(int(pick.min), int(pick.max))}
@@ -1414,9 +1442,42 @@ func spawn_roamers() -> void:
 		for i in min(int(r.n), cells.size()):
 			var w := pick_wild(r.wild)
 			world.npcs.append({"id": "roam%d" % k, "name": SP(w.spirit).name, "x": cells[i].x, "y": cells[i].y,
-				"spirit": w.spirit, "lv": w.lv, "roam": true, "blighted": not G.flags.story_done,
+				"spirit": w.spirit, "lv": w.lv, "roam": true, "home": r.wild, "when": day.mark(), "blighted": not G.flags.story_done,
 				"facing": "down", "text": [], "hidden": false, "ox": 0, "oy": 0, "bubble": false})
 			k += 1
+
+
+# When the hour changes, spirits who don't care for it slip away one by one and others come out elsewhere.
+func roam_change() -> void:
+	if world.is_empty() or world.indoor or frame % 24 != 0:
+		return
+	for n in world.npcs:
+		if not n.get("roam", false) or n.has("mv") or n.get("when", -1) == day.mark():
+			continue
+		if not n.hidden and day.glad(n.spirit) >= 1.6:
+			n.when = day.mark()
+			continue
+		n.when = day.mark()
+		var cells := []
+		for y in world.h:
+			if region_info(y).wild != n.home:
+				continue
+			for x in world.w:
+				if world.map[y][x] == TID.tallgrass and absi(x - player.x) + absi(y - player.y) > 3 and npc_at(x, y) == null:
+					cells.append(Vector2i(x, y))
+		if cells.is_empty():
+			continue
+		var c: Vector2i = cells.pick_random()
+		var w := pick_wild(n.home)
+		n.x = c.x
+		n.y = c.y
+		n.spirit = w.spirit
+		n.name = SP(w.spirit).name
+		n.lv = w.lv
+		n.hidden = false
+		n.came = frame
+		n.erase("was")
+		return
 
 
 # Wild spirits wander through the tall grass. Walk into one, or let it walk into you, to fight.
@@ -1745,14 +1806,18 @@ func pause_menu() -> void:
 	var cur := 0
 	goal = []
 	while true:
-		var c := await choose(["TEAM", "BAG", "GEAR", "SAVE", "OPTIONS", "EXIT", "MAP", "BOOK"], {"kind": "pause", "start": cur, "title": "Menu", "mon": true, "cols": 2, "rows": [
+		var c := await choose(["TEAM", "MAP", "BAG", "BOOK", "GEAR", "PHOTO", "SAVE", "OPTIONS"], {"kind": "pause", "start": cur, "title": "Menu", "mon": true, "cols": 2, "rows": [
 			{"t": "Team", "i": "team", "c": "red"}, {"t": "Map", "i": "map", "c": "wind"}, {"t": "Bag", "i": "bag", "c": "gold"}, {"t": "Spirit book", "i": "book", "c": "red"},
-			{"t": "Gear", "i": "armor", "c": "blue"}, {"t": "Save", "i": "check", "c": "wind"}, {"t": "Options", "i": "cog", "c": "sky"}, {"t": "Back", "i": "back", "c": "earth"}]})
+			{"t": "Gear", "i": "armor", "c": "blue"}, {"t": "Photo", "i": "cam", "c": "sky"}, {"t": "Save", "i": "check", "c": "wind"}, {"t": "Options", "i": "cog", "c": "earth"}]})
 		var at_row := c
 		if c >= 0:
-			c = [0, 6, 1, 7, 2, 3, 4, 5][c]
-		if c < 0 or c == 5:
+			c = [0, 6, 1, 7, 2, 5, 3, 4][c]
+		if c < 0:
 			break
+		if c == 5:
+			card = null
+			await photo.open()
+			return
 		cur = at_row
 		if c == 0:
 			await team_view()
@@ -2450,6 +2515,10 @@ func battle(opts: Dictionary) -> String:
 			else:
 				await say("A wild " + name_of(opts.enemy) + " appears!")
 	await send_out(B.me, false)
+	var sky: String = weather.kind(B.area)
+	if sky != "clear" and kind != "intro" and not G.flags.get("told_" + sky, false):
+		G.flags["told_" + sky] = true
+		await say("It's raining! Water techniques hit harder, and fire is weaker." if sky == "rain" else "Mist hangs in the air. Water techniques hit a little harder.")
 	var result := await battle_turns()
 	if result == "lose" and kind != "intro":
 		B = null
@@ -2763,7 +2832,7 @@ func my_attack(move_id: String) -> void:
 	if mv.ring == SP(me.id).ring:
 		dmg *= 1.5
 	var mult := float(D.chart.get(mv.ring, {}).get(SP(B.enemy.id).ring, 1))
-	dmg *= mult
+	dmg *= mult * weather.force(mv.ring, B.area)
 	if kizuna:
 		dmg *= 1.3
 	dmg *= 0.85 + randf() * 0.15
@@ -2852,7 +2921,7 @@ func foe_attack(stance: String) -> void:
 	var atk := stat_of(e, "atk") * stage_mul(B.foe_stage.atk)
 	var rnd := 0.85 + randf() * 0.15
 	if B.aim == "you":
-		var dmg := base_damage(e.lv, atk, int(mv.power), sam_def()) * rnd / gear_mul("guard")
+		var dmg: float = base_damage(e.lv, atk, int(mv.power), sam_def()) * rnd / gear_mul("guard") * weather.force(mv.ring, B.area)
 		if stance == "counter":
 			await say("You read the attack and counter!")
 			await lunge("sam")
@@ -2877,7 +2946,7 @@ func foe_attack(stance: String) -> void:
 	if mv.ring == SP(e.id).ring:
 		d2 *= 1.5
 	var mult := float(D.chart.get(mv.ring, {}).get(SP(me.id).ring, 1))
-	d2 *= mult * rnd
+	d2 *= mult * rnd * weather.force(mv.ring, B.area)
 	if stance == "guard" or stance == "leap":
 		d2 *= blades.guard_mul() if stance == "guard" else 0.5
 	var di: int = max(1, int(floor(d2)))

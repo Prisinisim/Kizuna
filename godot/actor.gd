@@ -26,6 +26,9 @@ var mask: Node3D           # a spirit mask on the side of the head
 var sail: MeshInstance3D   # the kite, when gliding
 var air := 0.0             # how far the kite is open
 var wet := 0.0             # how deep in the water
+var shade: MeshInstance3D  # a paper umbrella, for the rain
+var brolly := 0.0          # how far it is open
+var brolly_kind := "wagasa_r"
 var on_back := false
 var shadow: MeshInstance3D
 var joints := {}
@@ -41,6 +44,10 @@ var gait := 0.0          # distance walked, drives the legs
 var moving := 0.0
 var speed := 0.0
 var gaze := 0.0            # how far the head tips up to meet a camera high above
+var eye := 0.0              # which side the camera is on, 0 = the usual one
+var pose := ""             # held for a photo
+var was_pose := ""
+var posed := 0.0
 var seed_t := 0.0
 var t := 0.0
 var last := Vector3.INF
@@ -198,6 +205,24 @@ func hold_sail() -> void:
 	sail.transform = Transform3D(Basis(Vector3.RIGHT, 0.10 * sin(t * 5.0)).scaled(Vector3(air, lerpf(0.5, 1.0, air), air)), Vector3(0, 1.62, 0.06))
 
 
+# A paper umbrella, open over the shoulder while it rains.
+func hold_brolly() -> void:
+	if brolly <= 0.01:
+		if shade: shade.visible = false
+		return
+	if shade == null:
+		shade = MeshInstance3D.new()
+		shade.mesh = get_mesh(brolly_kind)
+		shade.material_override = Look.model_mat()
+		body.add_child(shade)
+	shade.visible = true
+	var hand := bone("foreR") * GRIP
+	var y := Vector3(0.20, 0.80, -0.62).normalized()
+	var b := Basis(Quaternion(Vector3.UP, y)) * Basis(Vector3.UP, gait * 1.4 + 0.12 * sin(t * 0.8))
+	var o := smoothstep(0.25, 1.0, brolly)
+	shade.transform = Transform3D(b * Basis.from_scale(Vector3(lerpf(0.12, 1.0, o), lerpf(0.7, 1.0, o), lerpf(0.12, 1.0, o))), hand)
+
+
 func set_flash(c: Color) -> void:
 	if smat: smat.set_shader_parameter("flash", c)
 	mat.set_shader_parameter("flash", c)
@@ -250,6 +275,10 @@ func animate(dt: float) -> void:
 	var lean := 0.0
 	var twist := 0.0
 	var run := clampf((speed - 4.2) / 3.0, 0.0, 1.0)
+	posed = move_toward(posed, 1.0 if pose != "" and pose == was_pose else 0.0, dt * 5.0)
+	if posed <= 0.0: was_pose = pose
+	var pk := smoothstep(0.0, 1.0, posed)
+	var drop := 0.0
 	if act != "":
 		act_t += dt
 	match kind:
@@ -303,6 +332,27 @@ func animate(dt: float) -> void:
 					rf = -0.7
 				"faint":
 					lean = -clampf(act_t / 0.5, 0.0, 1.0) * 1.45
+			var rfz := 0.0
+			var lfz := 0.0
+			var seat := 0.0
+			if pk > 0.0:
+				match was_pose:
+					"wave":
+						la = lerpf(la, -2.75, pk); lz = lerpf(lz, 0.45 + 0.16 * sin(tt * 7.0), pk); lf = lerpf(lf, -0.12, pk); lfz = 0.30 * sin(tt * 7.0 - 0.6) * pk
+						hx -= 0.04 * pk; ty += 0.08 * pk
+					"cheer":
+						la = lerpf(la, -2.75, pk); ra = lerpf(ra, -2.75, pk); lz = lerpf(lz, 0.42, pk); rz = lerpf(rz, -0.42, pk)
+						bob += absf(sin(tt * 6.0)) * 0.13 * pk; hx -= 0.10 * pk
+					"bow":
+						tx += 0.72 * pk; hx += 0.55 * pk; la = lerpf(la, -0.55, pk); ra = lerpf(ra, -0.55, pk); lf = lerpf(lf, -0.35, pk); rf = lerpf(rf, -0.35, pk)
+					"sit":
+						seat = pk; tx -= 0.10 * pk; hx += 0.06 * pk; la = lerpf(la, 0.55, pk); ra = lerpf(ra, 0.55, pk); lz = lerpf(lz, 0.30, pk); rz = lerpf(rz, -0.30, pk)
+					"draw":
+						ra = lerpf(ra, -1.15, pk); rf = lerpf(rf, -0.55, pk); rz = lerpf(rz, 0.10, pk); la = lerpf(la, -0.45, pk); lz = lerpf(lz, 0.35, pk); ty -= 0.35 * pk; tx += 0.06 * pk
+			if brolly > 0.0:   # the hand that holds the umbrella rests at the shoulder
+				ra = lerpf(ra, -0.55 + 0.05 * sw, brolly)
+				rf = lerpf(rf, -1.75, brolly)
+				rz = lerpf(rz, 0.10, brolly)
 			if wet > 0.02:      # paddling: long strokes, legs out behind
 				var st := tt * lerpf(2.2, 6.5, moving)
 				la = lerpf(la, -1.45 + 0.75 * sin(st) , wet); ra = lerpf(ra, -1.45 - 0.75 * sin(st), wet)
@@ -319,15 +369,16 @@ func animate(dt: float) -> void:
 				sw = lerpf(sw, 0.35 * sin(tt * 3.0), air)
 				twist = 0.05 * sin(tt * 2.1) * air
 			rot("torso", tx, ty, 0)
-			hx -= gaze * maxf(0.0, cos(yaw))
-			rot("head", hx - tx * 0.6, hy - ty * 0.7 - gaze * 1.1 * sin(yaw), -gaze * 0.75 * sin(yaw))
+			hx -= gaze * maxf(0.0, cos(yaw - eye))
+			rot("head", hx - tx * 0.6, hy - ty * 0.7 - gaze * 1.1 * sin(yaw - eye), -gaze * 0.75 * sin(yaw - eye))
 			rot("hair", 0.10 * moving + 0.25 * run + sin(tt * 1.6) * 0.04, 0, -sw * 0.12 + sin(tt * 1.1) * 0.04)
 			rot("armL", la, 0, lz)
 			rot("armR", ra, 0, rz)
-			rot("foreL", lf, 0, 0)
-			rot("foreR", rf, 0, 0)
-			rot("legL", sw * amp, 0, 0)
-			rot("legR", -sw * amp, 0, 0)
+			rot("foreL", lf, 0, lfz)
+			rot("foreR", rf, 0, rfz)
+			rot("legL", lerpf(sw * amp, -1.42, seat), 0, 0.16 * seat)
+			rot("legR", lerpf(-sw * amp, -1.42, seat), 0, -0.16 * seat)
+			drop = 0.30 * seat
 			rot("shinL", maxf(0.0, -cos(ph)) * 0.9 * moving * amp, 0, 0)
 			rot("shinR", maxf(0.0, cos(ph)) * 0.9 * moving * amp, 0, 0)
 			rot("hips", 0, -ty * 0.8, sw * 0.03)
@@ -364,7 +415,9 @@ func animate(dt: float) -> void:
 				"faint":
 					lean = 0.0
 			rot("body", 0.02 * sin(tt * 2.2), 0, 0)
-			rot("head", hx - gaze * 0.9 * maxf(0.0, cos(yaw)), hy - gaze * 0.9 * sin(yaw), hz - gaze * 0.6 * sin(yaw))
+			if pk > 0.0 and was_pose == "roar": hx -= 0.30 * pk
+			if pk > 0.0 and was_pose == "nap": hx += 0.34 * pk
+			rot("head", hx - gaze * 0.9 * maxf(0.0, cos(yaw - eye)), hy - gaze * 0.9 * sin(yaw - eye), hz - gaze * 0.6 * sin(yaw - eye))
 		_:
 			# spirits without a walk: each floats or hops, its loose parts swaying
 			var fl: float = info.get("float", 0.0)
@@ -398,7 +451,12 @@ func animate(dt: float) -> void:
 					var p := _pulse(0.05, 0.12, 0.45)
 					lean = -0.30 * p; twist = sin(act_t * 40.0) * 0.12 * p
 					if act_t > 0.45: act = ""
-	body.position.y = bob * size + lift
+	if pk > 0.0 and kind != "human":
+		match was_pose:
+			"hop": bob += absf(sin(tt * 5.5)) * 0.24 * pk; lean -= 0.10 * pk
+			"roar": lean -= (0.20 + 0.03 * sin(tt * 16.0)) * pk; bob += 0.02 * pk
+			"nap": bob = lerpf(bob, info.get("float", 0.0) * 0.45 + 0.012 * sin(tt * 1.4), pk); lean += 0.10 * pk
+	body.position.y = (bob - drop) * size + lift
 	body.rotation = Vector3(lean, yaw + twist, 0)
 	mat.set_shader_parameter("jq", q)
 	if fmat: fmat.set_shader_parameter("jq", q)
@@ -406,8 +464,9 @@ func animate(dt: float) -> void:
 	if sword: hold_sword()
 	if mask: hold_mask()
 	if air > 0.0 or sail: hold_sail()
+	if brolly > 0.0 or shade: hold_brolly()
 	var bl := fmod(tt, 3.7 + 0.6 * sin(seed_t))
-	mat.set_shader_parameter("blink", 1.0 if act == "faint" else (clampf(1.0 - absf(bl - 0.09) / 0.09, 0.0, 1.0) if bl < 0.18 else 0.0))
+	mat.set_shader_parameter("blink", 1.0 if act == "faint" or (pose == "nap" and pk > 0.5) else (clampf(1.0 - absf(bl - 0.09) / 0.09, 0.0, 1.0) if bl < 0.18 else 0.0))
 	shadow.material_override.set_shader_parameter("up", body.position.y)
 	shadow.visible = wet < 0.4
 	shadow.position = Vector3(0, 0.02 - position.y, 0)

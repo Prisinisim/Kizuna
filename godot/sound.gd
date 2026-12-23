@@ -11,6 +11,9 @@ var songs := {}
 var current_song := ""
 var music_level := 7     # 0 to 10, from the OPTIONS menu
 var sound_level := 7
+var rains: AudioStreamPlayer
+var rain_now := -1.0
+var rain_out := true
 var muted := false       # the game is in the background
 
 
@@ -32,6 +35,7 @@ func _apply() -> void:
 	music_player.volume_db = _db(music_level, -14.0)
 	for p in sfx_players:
 		p.volume_db = _db(sound_level, -8.0)
+	rain_now = -1.0
 	AudioServer.set_bus_mute(0, muted)
 
 
@@ -56,9 +60,45 @@ func _ready() -> void:
 	music_player = AudioStreamPlayer.new()
 	music_player.volume_db = -14.0
 	add_child(music_player)
+	rains = AudioStreamPlayer.new()
+	add_child(rains)
+	rains.stream = _make_rain()
 	_make_sfx()
 	_make_songs()
 	_apply()
+
+
+# Rain on the leaves, or softly on the roof while you are inside.
+func rain(much: float, outside: bool) -> void:
+	if rains == null or (absf(much - rain_now) < 0.01 and outside == rain_out): return
+	rain_now = much
+	rain_out = outside
+	if much < 0.02 or sound_level <= 0:
+		rains.stop()
+		return
+	rains.volume_db = _db(sound_level, -15.0 if outside else -25.0) + linear_to_db(much)
+	if not rains.playing: rains.play()
+
+
+# A loop of falling rain: a soft hiss, with drops tapping through it.
+func _make_rain() -> AudioStreamWAV:
+	var n := RATE * 4
+	var over := RATE / 2
+	var raw := PackedFloat32Array()
+	raw.resize(n + over)
+	var a := 0.0
+	var b := 0.0
+	for i in n + over:
+		a += (randf() * 2.0 - 1.0 - a) * 0.42
+		b += (a - b) * 0.05
+		raw[i] = (a - b) * 0.42
+	for d in 260:
+		var at := randi() % (n + over - 700)
+		var f := randf_range(0.16, 0.46)
+		var v := randf_range(0.03, 0.16)
+		for i in 420: raw[at + i] += sin(i * f * (1.0 - i * 0.0004)) * v * exp(-i * 0.014)
+	for i in over: raw[i] = raw[i] * (float(i) / over) + raw[n + i] * (1.0 - float(i) / over)
+	return _wav(raw.slice(0, n), true)
 
 
 func play(name: String) -> void:
@@ -162,6 +202,7 @@ func _make_sfx() -> void:
 		[880.0, 0.05, 0.3, 0.5, "square", 0], [1318.5, 0.15, 0.3, 0.5, "square", 0]]))
 	sfx.levelup = _wav(_seq([[784.0, 0.08, 0.3, 0.5, "square", 0], [784.0, 0.08, 0.3, 0.5, "square", 0],
 		[784.0, 0.08, 0.3, 0.5, "square", 0], [1046.5, 0.3, 0.3, 0.5, "square", 0]]))
+	sfx.shutter = _wav(_seq([[2600.0, 0.02, 0.30, 0.5, "noise", 0.0], [0.0, 0.035, 0, 0, "noise", 0], [1500.0, 0.035, 0.26, 0.5, "noise", -0.3]]))
 	sfx.shake = _wav(_seq([[330.0, 0.06, 0.3, 0.5, "square", 0.2]]))
 
 

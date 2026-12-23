@@ -37,8 +37,11 @@ def finish(S,foot,can,PX=PX):
     for i in range(3): t=np.clip(k-i,0,1); soft=np.where((k>=i)&(k<=i+1),lv[i]*(1-t)+lv[i+1]*t,soft)
     room=1-np.clip(np.maximum(G(foot,.05*PX)*.55,G(foot,.16*PX)*.95),0,.62); sky=1-.40*np.clip(G(can,.60*PX),0,1)
     return np.stack([np.clip(S/TOP,0,1),np.clip(room*sky,0,1),np.clip(soft,0,1)],-1)
-def area(a):
-    d=json.load(open(OUT+a+'.json')); w,h=[v*PX//d['px'] for v in Image.open(OUT+a+'.png').size]; P=d['pad']; s=np.array(SUN[MOOD.get(a,'day')]); sl=-s[[0,2]]/s[1]*.8
+# the same place with the sun low on the other side (m: morning, and the moon) and low in the west (e: evening)
+HOUR=dict(m=(.58,.62,.46),e=(-.70,.56,.44))
+def area(job):
+    a,when=job; PX=14 if when else 20; end='_'+when+'.png' if when else '_s.png'
+    d=json.load(open(OUT+a+'.json')); w,h=[v*PX//d['px'] for v in Image.open(OUT+a+'.png').size]; P=d['pad']; s=np.array(HOUR[when] if when else SUN[MOOD.get(a,'day')]); sl=-s[[0,2]]/s[1]*.8
     S=np.zeros((h,w)); ft=np.full((h,w),-9.); cn=np.zeros((h,w))
     for n,L in d['items'].items():
         if n.startswith(NONE): continue
@@ -47,8 +50,8 @@ def area(a):
             x,z,r,sc=it[:4]; r=np.radians(r); X=(V[:,0]*np.cos(r)+V[:,2]*np.sin(r))*sc+x+P; Z=(-V[:,0]*np.sin(r)+V[:,2]*np.cos(r))*sc+z+P; Y=V[:,1]*sc
             ras(S,(X+sl[0]*Y)*PX,(Z+sl[1]*Y)*PX,Y,F,U,LA,lf,.02,99.); ras(ft,X*PX,Z*PX,Y,F,U,LA,False,-1.,.22)
             if Y.max()>1.: ras(cn,X*PX,Z*PX,Y,F,U,LA,False,.8,99.)
-    im=(finish(S,(ft>-5).astype(np.float32),(cn>0).astype(np.float32))*255+.5).astype(np.uint8); q=np.array([3,8,8]); im=np.minimum((im.astype(int)+q//2)//q*q,255).astype(np.uint8); Image.fromarray(im).save(OUT+a+'_s.png',optimize=True); return a,im.shape,os.path.getsize(OUT+a+'_s.png')//1024
+    im=(finish(S,(ft>-5).astype(np.float32),(cn>0).astype(np.float32),PX)*255+.5).astype(np.uint8); q=np.array([5,17,17] if when else [3,8,8]); im=np.minimum((im.astype(int)+q//2)//q*q,255).astype(np.uint8); Image.fromarray(im).save(OUT+a+end,optimize=True); return a,im.shape,os.path.getsize(OUT+a+end)//1024
 if __name__=='__main__':
-    L=sys.argv[1:] or [f[:-5] for f in sorted(os.listdir(OUT)) if f.endswith('.json')]
+    A=[f[:-5] for f in sorted(os.listdir(OUT)) if f.endswith('.json')]; w=sys.argv[1] if len(sys.argv)>1 else ''; L=[(a,k) for a in A for k in(w if w else ['']) if not(k and a=='hotaru_glade')]   # sunmap.py me: the two extra hours
     with Pool(4) as p:
         for r in p.imap(area,L): print(*r,flush=True)

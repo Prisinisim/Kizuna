@@ -96,12 +96,14 @@ func build(n: String) -> void:
 	var gm := ShaderMaterial.new()
 	gm.shader = load("res://shaders/ground.gdshader")
 	gm.set_shader_parameter("nz", load("res://art/gnoise.png"))
+	gm.set_shader_parameter("pools", load("res://art/pools.png"))
 	var gt: Color = s.grass
 	for k in [["grass_a", Color(0.26, 0.47, 0.15)], ["grass_b", Color(0.43, 0.64, 0.24)]]:
 		gm.set_shader_parameter(k[0], Color(k[1].r * gt.r, k[1].g * gt.g, k[1].b * gt.b))
 	gm.set_shader_parameter("farc", Vector4(s.far.r, s.far.g, s.far.b, 1.0))
 	gr.material_override = gm
 	gmat = gm
+	tide()
 	gr.position = Vector3(0, 0, -7)
 	holder.add_child(gr)
 	Look.ground_map(load("res://art/%s.png" % s.map), Rect2(-20, -20, 40, 40))
@@ -113,10 +115,50 @@ func build(n: String) -> void:
 
 # Coming back to a stage that is still standing.
 func relight() -> void:
+	if air3d: air3d.was = Vector4(-1, 0, 0, 0)
 	if set_name_ == "": return
 	var s: Dictionary = SETS[set_name_]
 	Look.mood(s.mood)
 	Look.ground_map(load("res://art/%s.png" % s.map), Rect2(-20, -20, 40, 40))
+	tide()
+
+
+# Places out of doors have the light of the hour, and a sky to go with it.
+const BY_HOUR := ["komori", "tsurugi", "hotaru", "kawase", "fuuga", "tenku"]
+const W3D := preload("res://world3d.gd")
+var lit := {}           # the light this stage stands in
+var far_now := Color.WHITE
+var air3d: Sky3D        # rain and mist
+var air_now := Vector4.ZERO
+var air_q := -1
+var dark := 0.0
+func tide() -> void:
+	var s: Dictionary = SETS[set_name_]
+	lit = Look.MOODS[s.mood]
+	far_now = s.far
+	dark = 0.0
+	for n in W3D.mats: if n in ["model", "house"]: W3D.mats[n].set_shader_parameter("glowk", 1.0)
+	sky_mat.set_shader_parameter("cover", 0.0)
+	sky_mat.set_shader_parameter("bow", 0.0)
+	if not set_name_ in BY_HOUR or game.B == null:
+		air_now = Vector4.ZERO
+		return
+	var area := str(game.B.area)
+	air_now = game.weather.look(area)
+	lit = game.day.light(s.mood, area)
+	dark = lit.k
+	Look.light(lit)
+	var k: Dictionary = game.day.skies(s, area)
+	for n in [["up", k.up], ["lowc", k.low], ["hill_a", k.ha], ["hill_b", k.hb], ["wood", k.wood], ["farc", k.far]]:
+		sky_mat.set_shader_parameter(n[0], Vector3(n[1].r, n[1].g, n[1].b))
+	far_now = k.far
+	gmat.set_shader_parameter("farc", Vector4(k.far.r, k.far.g, k.far.b, 1.0))
+	sky_mat.set_shader_parameter("cover", k.cover)
+	sky_mat.set_shader_parameter("bow", game.weather.bow if k.phase != 3 else 0.0)
+	sky_mat.set_shader_parameter("orb", Vector4(1, 1, 1, clampf(1.0 - k.cover * 1.3, 0.0, 1.0)) * [Vector4(0.42, 0.13, 0.036, 0.8), Vector4.ZERO, Vector4(-0.40, 0.10, 0.050, 1.0), Vector4(0.30, 0.40, 0.045, 1.0)][k.phase])
+	sky_mat.set_shader_parameter("orbc", [Vector3(1.0, 0.95, 0.80), Vector3.ONE, Vector3(1.0, 0.80, 0.48), Vector3(0.98, 0.97, 0.86)][k.phase])
+	sky_mat.set_shader_parameter("stars", 1.0 if k.phase == 3 and k.cover < 0.3 else 0.0)
+	for n in W3D.mats: if n in ["model", "house"]: W3D.mats[n].set_shader_parameter("glowk", 1.0 + dark)
 
 
 # leaf colours: one for everywhere, some places have their own
@@ -229,6 +271,7 @@ func update_view(dt: float) -> void:
 	var title: bool = B == null and not forging
 	var want := wanted()
 	if want != set_name_: build(want)
+	lamps()
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var wide: bool = vp.x > vp.y / crop * 1.05
 	if forging: act_forge(game.forge, dt, wide)
@@ -237,6 +280,13 @@ func update_view(dt: float) -> void:
 	frame_cam(title, wide, vp, dt, forging)
 	ambient(dt)
 	fx.animate(dt)
+
+
+# After dark the stone lanterns light the ring, warm from the front.
+func lamps() -> void:
+	if dark <= 0.05 or not set_name_ in BY_HOUR: return
+	Look.g("key_pos", Vector3(0.2, 2.6, 2.6))
+	Look.g("key_col", Vector3(1.35, 0.86, 0.46) * dark * (0.97 + 0.03 * sin(clock * 5.0)))
 
 
 func shells() -> int:
@@ -605,12 +655,12 @@ func extra(id: String, sc: float, form := "") -> Actor:
 
 
 func dimmed(k: float) -> void:
-	var m: Dictionary = Look.MOODS[SETS[set_name_].mood]
+	var m: Dictionary = lit
 	Look.g("sun_col", m.sun * k)
 	Look.g("sky_col", m.sky * (0.25 + 0.75 * k))
 	Look.g("gnd_col", m.gnd * k)
 	sky_mat.set_shader_parameter("dim", k)
-	var far: Color = SETS[set_name_].far
+	var far: Color = far_now
 	gmat.set_shader_parameter("farc", Vector4(far.r * k, far.g * k, far.b * k, 1.0))
 
 
@@ -618,7 +668,7 @@ func legend_over() -> void:
 	for n in lg.nodes: n.queue_free()
 	lg = {}
 	dimmed(1.0)
-	Look.mood(SETS[set_name_].mood)
+	relight()
 	if pal:
 		pal.scale = Vector3.ONE
 		pal.visible = true
@@ -864,10 +914,18 @@ func slashes(b: Vector3, fro: Vector3, turns: Array, c: Color, size: float) -> v
 
 # Things in the air that belong to the place.
 func ambient(dt: float) -> void:
+	if air_q != quality:
+		if air3d: air3d.queue_free()
+		air_q = quality
+		air3d = Sky3D.new().setup(quality, [0.22, 0.55, 1.0, 1.6], Vector2(60, 24))
+		add_child(air3d)
+	air3d.show_at(Vector3(0, 0, -2.0), air_now)
 	next_petal -= dt
 	if next_petal > 0.0: return
 	next_petal = 0.22
 	var c := Vector3(0, 0, -1)
+	if dark > 0.6 and air_now.y < 0.3 and base in ["komori", "tsurugi", "kawase", "fuuga", "tenku"] and set_name_ in BY_HOUR:
+		fx.add({"p": Vector3(randf_range(-4, 4), randf_range(0.2, 1.6), randf_range(-5, 0)), "v": Vector3(0.1, 0.08, 0), "life": 3.0, "s": 0.15, "c": Color(0.86, 1.0, 0.42), "k": Fx.GLOW, "a": 0.85, "sway": 0.5})
 	match base:
 		"title": fx.petals(Vector3(-0.8, 1.6, 0.4), Vector3(2.6, 2.6, 1.6))
 		"night":

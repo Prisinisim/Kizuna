@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled;
 #include "res://shaders/lit.gdshaderinc"
 // the land: grass, soft dirt roads and water, from one small painted map per place
+uniform sampler2D pools : filter_linear, repeat_enable;
 uniform sampler2D nz : filter_linear_mipmap, repeat_enable;
 uniform vec3 grass_a = vec3(0.33, 0.55, 0.20);
 uniform vec3 grass_b = vec3(0.47, 0.68, 0.27);
@@ -50,12 +51,19 @@ void fragment() {
 	d *= mix(0.72, 1.0, smoothstep(0.48, 0.72, pe)); a = mix(a * mix(1.0, 0.82, smoothstep(0.28, 0.44, pe)), d, pw);
 	// shore and water
 	float w = m.g + (n2.r - 0.5) * 0.045; a = mix(a, s2l(sand) * (0.86 + 0.24 * n3.g), smoothstep(0.425, 0.455, w)); a *= mix(1.0, 0.78, smoothstep(0.47, 0.492, w));
+	// after rain: darker earth, and puddles standing in the low spots
+	float pud = 0.0; vec3 ring = vec3(0.0);
+	if (wet.x > 0.0) {
+		float lowsp = textureLod(pools, p * 0.074 + 0.17, 0.0).r + (n2.g - 0.5) * 0.028;
+		pud = smoothstep(0.0, 0.035, lowsp - mix(1.0, 0.76, wet.x) - (1.0 - smoothstep(0.50, 0.85, m.r)) * 0.6) * (1.0 - smoothstep(0.40, 0.44, w)) * (1.0 - smoothstep(0.2, 0.5, wm.g));
+		a *= mix(vec3(1.0), mix(vec3(0.62, 0.68, 0.66), vec3(0.54, 0.53, 0.56), pw), wet.x); a *= 1.0 - 0.30 * smoothstep(0.60, 0.77, lowsp) * pw * wet.x; if (wet.y > 0.0) ring = drops(p, 2.6);
+	}
 	// the road lies a little lower than the grass: its near edge catches light, the other falls into shade
 	float dug = 0.0; if (fine > 0.5) { vec2 so = normalize(sun_dir.xz) * 0.11; float pe2 = texture(lmap, (p + so - lmap_rect.xy) * lmap_rect.zw).r + (n2.r - 0.5) * 0.34 + (n3.g - 0.5) * 0.30; dug = clamp((pe - pe2) * 2.2, -1.0, 1.0) * smoothstep(0.30, 0.48, pe) * (1.0 - smoothstep(0.62, 0.90, pe)); }
 	float ndl = clamp(((sun_dir.y + 0.12) / 1.12) * (1.0 + rel * mix(1.25, 0.55, pw) + dug * 0.42), 0.0, 1.6);
-	vec3 L = sky_col * vec3(1.0 - 0.46 * sh, 1.0 - 0.36 * sh, 1.0 - 0.16 * sh) * sm.g + sun_col * ndl * sun * 1.04 + m.a * lamp_col.rgb;
-	float wet = smoothstep(0.490, 0.500, w); vec3 c = a * L;
-	if (wet > 0.0) {
+	vec3 L = sky_col * vec3(1.0 - 0.46 * sh, 1.0 - 0.36 * sh, 1.0 - 0.16 * sh) * sm.g + sun_col * ndl * sun * 1.04 + m.a * lamp_col.rgb + lantern(wp, vec3(0.0, 1.0, 0.0), 0.35);
+	float wet_ = smoothstep(0.490, 0.500, w); vec3 c = a * L;
+	if (wet_ > 0.0) {
 		float t = TIME * 0.035; vec2 q = p + (texture(nz, p * 0.23 + t).rg - 0.5) * 0.22;
 		float ca = min(texture(nz, q * 0.22 + vec2(t, t * 0.6)).a, texture(nz, q * 0.19 - vec2(t * 0.7, t)).a);
 		float dp = clamp((w - 0.5) * 3.4, 0.0, 1.0); vec3 s = mix(s2l(sea_a), s2l(sea_b), smoothstep(0.0, 0.85, dp));
@@ -68,7 +76,16 @@ void fragment() {
 		float fr = 0.10 + 0.90 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0); vec3 rs = around(reflect(-V, N), 0.25) * 1.15; float rk = fr * 0.62;
 		if (mirrored > 0.0) { vec2 mu = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + N.xz * vec2(0.040, 0.060); vec4 mi = texture(mirror, mu); mi.rgb = s2l(mi.rgb); rs = mix(rs, mi.rgb, mi.a * mirrored); rk = mix(rk, 0.70, mi.a * mirrored * smoothstep(0.03, 0.16, dp)); }
 		s = mix(s, rs / max(sky_col * 0.55 + sun_col * 0.62, vec3(0.05)), rk); s += sun_col * pow(max(dot(N, normalize(sun_dir + V)), 0.0), 260.0) * 2.2 * sun;
-		c *= mix(1.0, 0.80, smoothstep(0.452, 0.485, w)); c = mix(c, s * (sky_col * 0.55 + sun_col * 0.62) + m.a * lamp_col.rgb * 0.25, wet);
+		float moon = 1.0 - smoothstep(0.38, 0.55, sky_col.r / max(sky_col.b, 0.01)); s = mix(s, vec3(dot(s, vec3(0.3, 0.6, 0.1))) * vec3(0.72, 1.0, 0.92), moon * 0.52) * (1.0 - 0.18 * moon) + vec3(0.42, 0.56, 0.62) * moon * smoothstep(0.30, 0.62, ca) * 0.55;
+		c *= mix(1.0, 0.80, smoothstep(0.452, 0.485, w)); c = mix(c, s * (sky_col * 0.55 + sun_col * 0.62) + m.a * lamp_col.rgb * 0.25, wet_);
+	}
+	if (wet.x > 0.0) {
+		vec3 Nw = normalize(vec3(ring.x * 0.55, 1.0, ring.y * 0.55)); float fw = 0.10 + 0.90 * pow(1.0 - clamp(dot(Nw, V), 0.0, 1.0), 3.0);
+		vec3 rf = around(reflect(-V, Nw), 0.06) * 1.05 + m.a * lamp_col.rgb * 0.35;
+		if (mirrored > 0.0) { vec2 mu = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + Nw.xz * vec2(0.05, 0.07); vec4 mi = texture(mirror, mu); mi.rgb = s2l(mi.rgb); rf = mix(rf, mi.rgb, mi.a * mirrored); fw = mix(fw, 0.66, mi.a * mirrored * 0.8); }
+		vec3 bed = s2l(dirt_a) * vec3(0.20, 0.27, 0.36) * L; vec3 blue = rf * vec3(0.62, 0.92, 1.22); float sheen = textureLod(pools, p * 0.09 + Nw.xz * 0.05 + TIME * 0.006, 0.0).g;
+		c = mix(c, bed + blue * (0.16 + 0.55 * fw) * mix(0.35, 1.0, sheen) + rf * smoothstep(0.80, 0.90, sheen) * 0.30, pud); c += rf * 0.40 * smoothstep(0.25, 0.6, pud) * smoothstep(0.98, 0.7, pud); c += rf * 0.055 * wet.x * (1.0 - pud) * (1.0 - wet_) * smoothstep(0.35, 0.8, n3.g) * pw;
+		c += (sky_col * 0.6 + sun_col * 0.3) * ring.z * mix(0.10, 0.42, max(pud, wet_)) * nr;
 	}
 	// a trail only the moon rabbit sees
 	float vt = smoothstep(0.30, 0.75, wm.b + (n2.r - 0.5) * 0.35) * seen;

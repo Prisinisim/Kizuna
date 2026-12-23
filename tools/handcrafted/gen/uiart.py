@@ -76,9 +76,18 @@ def ic(c,k,x,y,r,col,bg=None):
     elif k=='hand': cv((-.70,.20),(-.4,.0,-.2,.0,.0,.16),(.3,.2,.5,.2,.44,.36),(.3,.44,.1,.40,-.02,.40),(.3,.46,.6,.20,.84,.10),(1.0,.2,.6,.66,.2,.78),(-.1,.86,-.4,.70,-.70,.70)); c.drawCircle(x,y-.42*r,.30*r,P(col))
     elif k=='sound': F((-.86,-.26),(-.50,-.26),(-.08,-.62),(-.08,.62),(-.50,.26),(-.86,.26)); c.drawArc(skia.Rect.MakeXYWH(x-.30*r,y-.42*r,.84*r,.84*r),-50,100,False,P(col,w=w)); c.drawArc(skia.Rect.MakeXYWH(x-.50*r,y-.76*r,1.52*r,1.52*r),-50,100,False,P(col,w=w))
     elif k=='note': L((-.30,.56),(-.30,-.66),(.62,-.82),(.62,.40),ww=w*1.1); c.drawOval(skia.Rect.MakeXYWH(x-.80*r,y+.34*r,.56*r,.42*r),P(col)); c.drawOval(skia.Rect.MakeXYWH(x+.12*r,y+.18*r,.56*r,.42*r),P(col))
+    elif k=='cam':
+        L((-.86,-.38),(-.44,-.38),(-.26,-.68),(.26,-.68),(.44,-.38),(.86,-.38),(.86,.62),(-.86,.62),cl=True,ww=w*1.25); c.drawCircle(x,y+.10*r,.30*r,P(col,w=w*1.2))
+    elif k=='eye':
+        cv((-.92,.0),(-.5,-.62,.5,-.62,.92,0),(.5,.62,-.5,.62,-.92,0),fill=False,ww=w*1.2); c.drawCircle(x,y,.27*r,P(col))
+    elif k=='frame':
+        L((-.70,-.82),(.70,-.82),(.70,.82),(-.70,.82),cl=True,ww=w*1.2); L((-.44,-.54),(.44,-.54),(.44,.34),(-.44,.34),cl=True,ww=w*.8); F((-.40,.30),(-.10,-.12),(.08,.10),(.20,-.02),(.40,.30))
+    elif k=='film':
+        c.drawCircle(x,y,.36*r,P(col))
+        for i in range(8): a=i*math.pi/4; L((math.cos(a)*.60,math.sin(a)*.60),(math.cos(a)*.88,math.sin(a)*.88),ww=w*1.1)
     else: ui.icon(c,k,x,y,r,col,bg)
 orig=ui.icon
-ALL='sword shield counter flame moon focus head bag map menu talk paw knot excl drop wind rock star heart coin run team x back next down plus minus check cog book armor charm spring box hand sound note'.split()
+ALL='sword shield counter flame moon focus head bag map menu talk paw knot excl drop wind rock star heart coin run team x back next down plus minus check cog book armor charm spring box hand sound note cam eye frame film'.split()
 for k in ALL: sheet('i_'+k,96,96,lambda c,k=k:ic(c,k,48,48,42,'#ffffff','#b0b0b0'))
 def rb(n,k,col,r=70):
     def f(c):
@@ -91,6 +100,7 @@ def ic(c,k,x,y,r,col,bg=None,_f=_ic):
 rb('bag','bag',A['gold']); rb('menu','menu',A['acc2']); rb('talk','talk',A['acc'],116); rb('talk_off','talk','#b9a88c',116); rb('pal','paw',A['acc2'],78)
 rb('strike','sword',A['acc'],98); rb('guard','shield',A['acc2'],98); rb('counter','counter',A['gold'],98)
 rb('team','team',A['gold']); rb('run','run','#7a9a50'); rb('close','x',A['acc']); rb('back','back',A['acc2']); rb('next','next',A['acc2']); rb('plus','plus',A['gold'],50); rb('minus','minus',A['gold'],50)
+rb('shutter','cam',A['acc'],116)
 def ring(c): c.drawCircle(120,120,106,P('#ffd86a',.55,w=16,blur=8)); c.drawCircle(120,120,106,P('#fff0b0',w=9)); 
 sheet('ring',240,240,ring,r=98,c=[120,120])
 def base(c): c.drawCircle(180,180,165,P('#fff4de',.38)); c.drawCircle(180,180,165,P('#ffffff',.8,w=8))

@@ -36,6 +36,7 @@ void fragment() {
 	float nl = dot(N, sun_dir), dm = clamp((nl + 0.35) / 1.35, 0.0, 1.0);
 	float lsh = slope.z > 0.5 ? mix(1.0, sun_on(wp, 0.16), 0.92) : lmv.a;
 	vec3 L = soft_light(N) * ao + sun_col * dm * lsh * mix(ao, 1.0, 0.25) + lmv.rgb;
+	{ vec3 kd = key_pos - wp; float kl = length(kd); L += key_col * clamp((dot(N, kd / kl) + 0.35) / 1.35, 0.0, 1.0) / (1.0 + kl * kl * key_fall) * mix(ao, 1.0, 0.4) * 0.85; }
 	vec3 c = a * L; float fr = pow(1.0 - nv, 2.5);
 	c += (sky_col * 0.6 + sun_col * 0.55 * lsh) * fr * 0.55 * sh * mix(vec3(1.0), a * 2.0, 0.7) * clamp(N.y * 0.6 + 0.5, 0.0, 1.0);
 	vec3 H = normalize(sun_dir + V); c += sun_col * lsh * pow(max(dot(N, H), 0.0), 9.0) * 0.07 * sh;

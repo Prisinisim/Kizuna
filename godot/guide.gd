@@ -231,6 +231,8 @@ func homes(id: String) -> String:
 		for r in A.get("regions", []):
 			for w in g.D.wild.get(r.wild, []):
 				if w.spirit == id: hit = true
+			for v in g.day.GUESTS.get(r.wild, []):
+				if v[0] == id: hit = true
 		var nm := land_name(a)
 		if hit and not (nm in out): out.append(nm)
 	if out.size() > 3: out = out.slice(0, 3) + ["farther north"]
