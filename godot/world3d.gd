@@ -276,7 +276,7 @@ func build_grass(w: int, h: int, gt: Color) -> void:
 					put.append("tall%d" % (1 + hs % 2))
 				"tree":
 					if hs % 2 == 0: put.append("grass%d" % (1 + hs % 3))
-				"lantern", "sign", "shrine", "chest", "bramble", "boulder", "fence":
+				"lantern", "sign", "shrine", "bramble", "boulder", "fence":
 					put.append("grass3")
 			if t == "flowers":
 				put.append(["fl_pink", "fl_white", "fl_blue", "fl_red"][(hs / 7) % 4])
@@ -692,41 +692,6 @@ func _camera(at: Vector3, dt: float) -> void:
 
 
 # Which cell a point of the picture is over.
-# The gold arrow lying on the ground by your feet. Called with nothing it hides.
-var arrow: Node3D
-
-func point(at := Vector2.ZERO, dir := Vector2.ZERO, a := 0.0) -> void:
-	if arrow == null:
-		if a <= 0.0: return
-		arrow = Node3D.new()
-		add_child(arrow)
-		for k in 2:   # a dark rim, then the gold
-			var sh := PackedVector2Array([Vector2(0, 0.40), Vector2(0.29, 0.06), Vector2(0.11, 0.06), Vector2(0.11, -0.32), Vector2(-0.11, -0.32), Vector2(-0.11, 0.06), Vector2(-0.29, 0.06)])
-			if k == 0: sh = Geometry2D.offset_polygon(sh, 0.05, Geometry2D.JOIN_ROUND)[0]
-			var st := SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for v in Geometry2D.triangulate_polygon(sh):
-				st.set_normal(Vector3.UP)
-				st.add_vertex(Vector3(sh[v].x, 0, sh[v].y))
-			var mi := MeshInstance3D.new()
-			mi.mesh = st.commit()
-			var mt := StandardMaterial3D.new()
-			mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			mt.cull_mode = BaseMaterial3D.CULL_DISABLED
-			mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mt.render_priority = 5 + k
-			mi.material_override = mt
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.position.y = 0.09 + 0.015 * k
-			arrow.add_child(mi)
-	arrow.visible = a > 0.02
-	if not arrow.visible: return
-	arrow.position = Vector3(at.x, 0, at.y)
-	arrow.rotation.y = atan2(dir.x, dir.y)
-	arrow.get_child(0).material_override.albedo_color = Color(0.36, 0.19, 0.08, 0.8 * a)
-	arrow.get_child(1).material_override.albedo_color = Color(1.0, 0.80, 0.27, a)
-
-
 func screen_cell(p: Vector2) -> Vector2i:
 	var o := cam.project_ray_origin(p)
 	var d := cam.project_ray_normal(p)

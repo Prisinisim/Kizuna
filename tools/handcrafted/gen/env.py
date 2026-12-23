@@ -179,14 +179,38 @@ def signp(name='sign'):
     K.a('r',lambda P:smax(smax((np.abs(P[:,2]-.03)-.17)*np.sin(p)+(P[:,1]-.90)*np.cos(p),-((np.abs(P[:,2]-.03)-.17)*np.sin(p)+(P[:,1]-.85)*np.cos(p)),.01),np.abs(P[:,0])-.48,.01),'thatch','thatch',(-.6,.7,-.3),(.6,1.1,.3),70,120)
     ms=[sweep([(x,.72,.078),(x+.005,.60,.080),(x-.003,.50,.078)],.014,.003,6,(0,0,1),seg=4,prof=(.8,1,.4)) for x in(-.22,-.10,.02,.14,.25)]; K.st('ink',join(ms),'#4a3226','plain',ao=False); return K
 def chest(name,opened=False):
-    K=K_(name); w,d,h=.33,.23,.26; K.a('b',box((0,h/2+.02,0),(w,h/2,d),.03),'#a5662f','wood',(-.5,-.02,-.4),(.5,.5,.4),60,140)
-    R=rot('x',-68) if opened else np.eye(3); o=A(0,h+.02,-d); T=lambda f:Xf(f,o,R); lid=T(lambda P:smax(cap((-w+.02,-.02,d),(w-.02,-.02,d),d)(P*A(1,1.25,1)),-P[:,1]+.0,.01)*.8)
-    if opened: lid=Sub(lid,T(lambda P:cap((-w+.06,-.02,d),(w-.06,-.02,d),d-.05)(P*A(1,1.25,1))*.8),.01)
-    lo,hi=((-.5,.2,-.75),(.5,1.0,.4)) if opened else ((-.5,.2,-.4),(.5,.6,.4)); K.a('l',lid,'#b8743a','wood',lo,hi,70,260)
-    bd=[box((m*.20,h/2+.02,0),(.028,h/2+.006,d+.012),.006) for m in(-1,1)]+[box((0,.04,0),(w+.008,.025,d+.008),.006),box((0,h,0),(w+.010,.022,d+.010),.006)]; K.a('m',U(0,*bd),'gold','gold',(-.5,-.02,-.4),(.5,.5,.4),90,420)
-    K.a('m2',T(U(0,*[Sub(lambda P,m=m:np.maximum(cap((-w,-.02,d),(w,-.02,d),d+.012)(P*A(1,1.25,1))*.8,np.abs(P[:,0]-m*.20)-.028),lambda P:-P[:,1]) for m in(-1,1)])),'gold','gold',lo,hi,90,260)
-    if opened: K.a('in',box((0,h,0),(w-.03,.02,d-.03)),'#3a2018','plain',(-.5,.1,-.4),(.5,.4,.4),40,30)
-    K.a('lk',box((0,h-.03,d+.018),(.055,.065,.018),.01),'red','redw',(-.1,.1,.2),(.1,.4,.3),30,60); return K
+    """a proper treasure chest: planked wood, a round lid, broad gold bands with rivets, corner caps, a big lock"""
+    K=K_(name); w,d,h=.40,.27,.31; G='#dc9a2c'; W1,W2=('#a8602c','#7c4120')
+    pl=lambda q,n:np.abs(((q*n+.5)%1)-.5)     # distance from the seam between two planks
+    side=lambda P:np.where(np.abs(P[:,2])>d-.03,pl((P[:,1]-.02)/h,3),np.where(np.abs(P[:,0])>w-.03,pl((P[:,1]-.02)/h,3),.5))
+    wc=lambda V,N:lerp(two(W1,W2,noise3(np.floor((V[:,1]-.02)/h*3)[:,None]*A(0,1,0)+V*A(.8,0,.8),2.3,4)),srgb('#4a2413'),.85*ss(.07,.02,side(V)))
+    bb=lambda P:box((0,h/2+.02,0),(w,h/2,d),.03)(P)+.010*ss(.08,.0,side(P))*(P[:,1]<h)
+    if opened: b0=bb; bb=Sub(b0,box((0,h,0),(w-.05,h-.07,d-.05),.01),.008); wc0=wc; wc=lambda V,N:lerp(wc0(V,N),srgb('#a82229'),((np.abs(V[:,0])<w-.040)&(np.abs(V[:,2])<d-.040)).astype(float))
+    K.a('b',bb,wc,'wood',(-.6,-.03,-.45),(.6,.5,.45),110,900,gloss=.3)
+    R=rot('x',-74) if opened else np.eye(3); o=A(0,h+.022,-d); T=lambda f:Xf(f,o,R); ky=.92
+    arch=lambda r,x:(lambda P:smax(np.hypot(P[:,1]/ky,P[:,2]-d)-r,np.abs(P[:,0])-x,.022)*.9)
+    ang=lambda P:np.arctan2(P[:,2]-d,P[:,1]/ky)/np.pi; lc=lambda V:(V-o)@R
+    lid=lambda P:smax(arch(d,w)(P)+.010*ss(.10,.0,pl(ang(P),5))*(np.hypot(P[:,1]/ky,P[:,2]-d)>d-.03),-P[:,1],.012)
+    if opened: lid=Sub(lid,lambda P:arch(d-.045,w-.045)(P),.01)
+    lo,hi=((-.6,.15,-.95),(.6,1.15,.45)) if opened else ((-.6,.2,-.45),(.6,.75,.45))
+    def ld(V,N):
+        q=lc(V); s=np.floor(ang(q)*5+.5); c=lerp(two('#b86c33','#8c4c25',noise3(np.stack([q[:,0]*1.8,s*3.7,0*s],1),1.7,4)),srgb('#4a2413'),.85*ss(.09,.03,pl(ang(q),5)));
+        return lerp(c,srgb('#b3262c'),((np.hypot(q[:,1]/ky,q[:,2]-d)<d-.030)&(np.abs(q[:,0])<w-.03)).astype(float)*opened)
+    K.a('l',T(lid),ld,'wood',lo,hi,120,1300,gloss=.3)
+    # gold: bands over lid and body, rims, corner caps
+    B=(-.205,.205); g=[box((x,h/2+.02,0),(.042,h/2+.004,d+.016),.010) for x in B]+[box((0,.045,0),(w+.014,.030,d+.014),.010),box((0,h-.005,0),(w+.016,.026,d+.016),.010)]
+    g+=[box((m*(w-.018),h/2+.02,q*(d-.018)),(.040,h/2+.004,.040),.012) for m in(-1,1) for q in(-1,1)]
+    K.a('m',Sub(U(0,*g),box((0,h/2+.06,0),(w-.03,h/2+.05,d-.03),0),.004),G,'gold',(-.6,-.03,-.45),(.6,.5,.45),130,1500,aor=.12)
+    gl=[(lambda P,x=x:np.maximum(arch(d+.018,9)(P),np.abs(P[:,0]-x)-.042)) for x in B]+[(lambda P,m=m:np.maximum(arch(d+.016,9)(P),np.abs(P[:,0]-m*(w-.012))-.030)) for m in(-1,1)]+[lambda P:np.maximum(arch(d+.016,w+.016)(P),np.abs(P[:,1]-.024)-.024)]
+    gu=Sub(U(0,*gl),arch(d-.020,w-.05),.004); K.a('m2',T(lambda P:np.maximum(gu(P),-P[:,1])),G,'gold',lo,hi,130,1700,aor=.12)
+    rv=[(x,y,d+.018) for x in B for y in(.10,.17,.24)]+[(m*(w-.02),y,d+.020) for m in(-1,1) for y in(.10,.24)]; K.a('rv',U(0,*[ell(p,(.013,.013,.010)) for p in rv]),'#ffd873','gold',(-.6,0,.2),(.6,.4,.4),110,620,aor=.05)
+    rl=[(x,np.cos(t)*(d+.018)*ky,d+np.sin(t)*(d+.018)) for x in B for t in(-1.05,-.35,.35,1.05)]; K.a('rl',T(U(0,*[ell(p,.013) for p in rl])),'#ffd873','gold',lo,hi,120,620,aor=.05)
+    for m in(-1,1): K.a('hd%d'%m,U(.004,torus((m*(w+.030),h*.52,0),.052,.012,A(1,0,.0)),box((m*(w+.012),h*.52+.052,0),(.018,.018,.030),.006)),G,'gold',(m*(w+.03)-.06,.05,-.1),(m*(w+.03)+.06,.36,.1),44,300)
+    # the lock: a round shield with a keyhole, and the hasp on the lid
+    y=h-.045; sh=U(.02,cyl((0,y,d+.010),(0,y,d+.046),.082,.076,.010),box((0,y+.045,d+.026),(.060,.045,.016),.010)); K.a('lk',U(0,sh,torus((0,y,d+.046),.066,.008,A(0,0,1))),'#f0b43e','gold',(-.13,y-.12,d-.03),(.13,y+.12,d+.09),60,640,gloss=.7,aor=.08)
+    K.a('kh',U(0,cyl((0,y+.012,d+.02),(0,y+.012,d+.052),.022,None,.002),box((0,y-.022,d+.036),(.010,.030,.016),.002)),'#2a1410','plain',(-.05,y-.08,d-.01),(.05,y+.06,d+.08),36,160,ao=False)
+    if not opened: K.a('hs',box((0,h+.050,d+.016),(.034,.050,.022),.010),'#f0b43e','gold',(-.08,h-.03,d-.05),(.08,h+.13,d+.08),36,120,gloss=.7)
+    return K
 def bridge(name='bridge'):
     """one cell long, two cells wide, running along z; deck slightly raised"""
     K=K_(name); K.a('deck',lambda P:smax(np.abs(P[:,1]-.13)-.05+.012*(np.abs(np.mod(P[:,2]/.20+.5,1)-.5)>.43),smax(np.abs(P[:,0])-1.02,np.abs(P[:,2])-.5,.005),.01)*.7,lambda V,N:two('wood','wood2',.6*noise3(np.floor(V/.20+A(0,0,.5))*A(0,0,1),1,6)),'wood',(-1.15,0,-.55),(1.15,.3,.55),110,320)

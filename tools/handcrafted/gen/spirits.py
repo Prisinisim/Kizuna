@@ -81,44 +81,53 @@ def collar(M,f,cn,nn,off,r,j='body',b=.024,c1='#e0392d',c2='#fffaf0',turns=10):
     for m_,cc in rope(q,r,turns,1,2,90,seg=6): M.raw('collar',m_,c1 if cc==1 else c2,'cloth',gloss=.2,j=j,aor=.03)
     k=q[np.argmax(q[:,2])]; bell(M,k+A(0,-b*1.05,b*.8),b,j,'#d99a35')
 @spirit('hinoko')
-def _(M):
-    hd=A(0,.565,.02); hu=.265; ar=[('legFL',(.115,.335,.02),(.215,.215,.075)),('legFR',(-.115,.335,.02),(-.215,.215,.075))]; lg=[('legBL',(.070,.18,0),(.082,.03,.02)),('legBR',(-.070,.18,0),(-.082,.03,.02))]
-    M.joint('body',(0,.25,0)); M.joint('head',hd-A(0,.17,.0),'body'); [M.joint(n,a,'body') for n,a,b in ar+lg]; M.joint('tail1',(0,.17,-.12),'body'); M.joint('tail2',hd+A(0,.30,0),'head'); M.joint('tail3',hd+A(0,.42,0),'tail2')
-    RD,R2,CR='#f0603a','#c93a26','#ffe2b8'
-    bd=U(.05,ell((0,.265,.0),(.135,.150,.118)),ell((0,.215,.012),(.145,.115,.128)))
-    b0=bd
-    for n,a,b in ar: bd=U(.03,bd,tube([a,(A(*a)+A(*b))/2+A(0,-.012,0),b],[.045,.042,.046],7),ell(A(*b)+norm(A(*b)-A(*a))*.012,(.047,.044,.047)))
-    for n,a,b in lg: bd=U(.035,bd,cap(a,b,.062,.056),ell(A(*b)+A(0,-.002,.022),(.056,.036,.070)))
+def _(M):   # a hearth cat: cream coat, a saddle of flame, soot on its paws, and two tails that burn like candles
+    hd=A(0,.590,.135); hu=.255; CR,OR,RD,SO=H_('#fff1da'),H_('#f58a35'),H_('#e2502a'),H_('#4b3a40')
+    legs=[('legFL',(.082,.28,.105),(.088,.04,.130)),('legFR',(-.082,.28,.105),(-.088,.04,.130)),('legBL',(.092,.27,-.135),(.100,.04,-.130)),('legBR',(-.092,.27,-.135),(-.100,.04,-.130))]
+    tl={1:[(.030,.36,-.215),(.090,.37,-.330),(.195,.47,-.390),(.235,.63,-.350),(.175,.76,-.300)],-1:[(-.030,.36,-.215),(-.075,.35,-.335),(-.180,.41,-.420),(-.265,.53,-.400),(-.245,.66,-.340)]}; tr=[.050,.050,.046,.042,.030]
+    M.joint('body',(0,.34,0)); M.joint('head',hd-A(0,.13,.05),'body'); [M.joint(n,a,'body') for n,a,b in legs]; M.joint('tail1',(0,.36,-.21),'body'); M.joint('tail2',tl[1][1],'tail1'); M.joint('tail3',tl[-1][1],'tail1')
+    bd=U(.10,ell((0,.330,.075),(.138,.138,.130)),ell((0,.325,-.105),(.146,.142,.140)),cap((0,.38,.10),(0,.50,.12),.105,.10))
+    for n,a,b in legs: bd=U(.045,bd,cap(a,b,.068,.050),ell(A(*b)+A(0,-.004,.022),(.056,.040,.066)))
     bd=smax2(bd,lambda P:.004-P[:,1])
-    def bc(V,N): b=np.sqrt((V[:,0]/.095)**2+((V[:,1]-.255)/.105)**2); C=lerp(np.tile(H_(RD),(len(V),1)),H_(R2),.6*ss(.10,.02,V[:,1])+.5*ss(.17,.24,np.abs(V[:,0]))); return lerp(C,H_(CR),ss(1.05,.92,b)*(V[:,2]>.02))
-    M.add('body',bd,bc,'skin',(-.30,-.01,-.17),(.30,.46,.19),110,3400,gloss=.35,j=limbw(ar+lg,.075),aor=.07)
-    a=np.linspace(0,2*np.pi,73)[:-1]; ro=8; V=[]
-    for q in range(ro):
-        t=q/(ro-1); y=.236-.098*t-.020*t*np.abs(((a*9/2/np.pi)%1)-.5)*2; d=np.stack([np.sin(a),0*a,np.cos(a)*.86],1); rr=np.full(72,.03)
-        for _ in range(60): rr=rr-evalf(b0,d*rr[:,None]+A(0,1,0)*y[:,None])*.7
-        V.append(d*(np.maximum(rr,.118)+.012+.018*t)[:,None]+A(0,1,0)*y[:,None])
-    V=np.concatenate(V); i=np.arange(ro*72).reshape(ro,72)[:-1]; e=np.roll(np.arange(ro*72).reshape(ro,72),-1,1)[:-1]; F=np.concatenate([np.stack([i,i+72,e],-1).reshape(-1,3),np.stack([e,i+72,e+72],-1).reshape(-1,3)]); N=normals(V,F)
-    if (N*V*A(1,0,1)).sum()<0: N=-N; F=F[:,::-1]
-    aa=np.arctan2(V[:,0],V[:,2]); st=np.abs(((aa*13/2/np.pi+.10*np.sin(V[:,1]*70))%1)-.5)*2; yy=(V[:,1]-.12)/.116; C=lerp(np.tile(H_('#ffc54a'),(len(V),1)),H_('#54281e'),((st>.62)&(yy<.80)).astype(float)); C=lerp(C,H_('#e8912a'),(yy>.88).astype(float))
-    M.raw('wrap',(np.vstack([V,V-N*.004]),np.vstack([N,-N]),np.vstack([F,F[:,::-1]+len(V)])),np.vstack([C,C*.7]),'cloth',gloss=.15,j='body',aor=.05,am=.8)
-    h=Head(M,hd,hu); f=U(.3,ell((0,.08,-.06),(.98,.84,.90)),ell((0,-.24,.10),(.94,.60,.80))); f=U(.2,f,*[ell((m*.50,-.32,.42),(.34,.27,.32)) for m in(-1,1)]); f=Sub(f,U(.1,*[ell((m*.42,-.02,1.06),(.28,.30,.24)) for m in(-1,1)]),.2)
-    zf=h.z(f,0,-.24)[0,2]; f=U(.08,f,ell((0,-.23,zf+.01),(.10,.07,.05))); es=[]
-    for m in(-1,1): Re=rot('z',m*-24); e=lock([(m*.80,-.06,-.04),(m*1.10,.03,-.04),(m*1.42,.14,-.08)],.17,.07,(m*.15,0,1),n=10,prof=(.9,1,.7,.05)); i=lock([(m*.90,-.04,.04),(m*1.12,.03,.04),(m*1.30,.09,.02)],.10,.06,(m*.15,0,1),n=8,prof=(.8,1,.6,.05)); es.append(Sub(e,i,.03))
-    f=U(.06,f,*es); hn=[]
-    skn=h.eyes(f,'wild_gold',ex=.40,ey=.0,ew=.215,eu=.22,el=.19,tl=.02,rim='#4a130e')
-    def hc(V,N): l=h.L(V); ax=np.abs(l[:,0]); C=np.tile(H_(RD),(len(l),1)); C=lerp(C,H_(R2),.5*ss(.35,.95,l[:,1])); C=lerp(C,H_('#ff9a5a'),.55*ss(1,0,np.sqrt(((ax-.62)/.26)**2+((l[:,1]+.32)/.20)**2))*(l[:,2]>.2)); C=lerp(C,H_('#ffd2a0'),.75*ss(.05,-.10,l[:,1]+.36+.25*ax)*ss(.3,.6,l[:,2])); return lerp(C,H_('#a02a20'),.8*(ax>1.02)*ss(.15,.35,N[:,2])*ss(1.3,1.1,ax))
-    h.add('head',skn,hc,'skin',(-1.6,-1.0,-1.1),(1.6,1.1,1.15),140,5600,gloss=.35,aor=.03)
-    h.smile(f,[-.24,-.16,-.06,.06,.16,.24],[-.44,-.50,-.525,-.525,-.50,-.44],.018)
-    fg=[]
-    for m in(-1,1): p=h.z(f,m*.15,-.505)[0]; fg.append(clump([p+A(0,.02,.0),p+A(0,-.05,.02),p+A(m*.004,-.13,.01)],.042,.03,(0,0,1),(1,.8,.05),n=7,m=7))
-    h.raw('fang',fg,'#fffaf0','plain',gloss=.6,ao=False)
-    for m in(-1,1): hn.append(clump([A(m*.52,.62,.12),A(m*.66,.90,.12),A(m*.70,1.16,.06),A(m*.62,1.36,.0)],.15,.13,(0,0,1),(1.1,.9,.55,.05),n=12,m=9))
-    h.raw('horn',hn,lambda V,N:lerp(np.tile(H_('#fff0d2'),(len(V),1)),H_('#e8a85a'),ss(1.0,.72,h.L(V)[:,1])),'plain',gloss=.5,aor=.04)
-    br=[clump([h.z(f,m*.20,.30)[0],h.z(f,m*.38,.40)[0]+A(0,0,.03),h.z(f,m*.60,.34)[0]],.055,.05,(0,.1,1),(.6,1.1,.1),n=10,m=8) for m in(-1,1)]; h.raw('brow',br,'#7a1f1c','plain',ao=False)
-    w=U(.05,cyl((0,.70,.10),(0,1.32,.08),.235,.20,.05),ell((0,.84,.10),(.33,.12,.31)),*[cap((np.sin(a)*.22,1.27,.09+np.cos(a)*.22),(np.sin(a)*.25,y,.10+np.cos(a)*.25),.05,.066) for a,y in((0.3,.98),(1.5,1.08),(2.6,.92),(3.8,1.04),(5.2,1.12))]); w=Sub(w,ell((0,1.36,.08),(.15,.07,.15)),.03)
-    h.add('wax',w,lambda V,N:lerp(np.tile(H_('#fff4dc'),(len(V),1)),H_('#ffc46a'),.7*ss(1.0,1.35,h.L(V)[:,1])),'skin',(-.42,.6,-.35),(.42,1.45,.5),70,1500,gloss=.5,emis=lambda V,N:.10*ss(.95,1.35,h.L(V)[:,1]),aor=.03)
-    b=h.G((0,1.29,.08)); M.raw('fl',flame(b,.235,.066,.10),fcol(b,.235),'glow',emis=1.1,j=lambda V:[('tail2',np.ones(len(V))),('tail3',ss(.02,.10,V[:,1]-b[1]))],ao=False); M.raw('fl2',flame(b+A(0,.004,.0),.13,.040,.05),'#fffbe0','glow',emis=1.6,j='tail2',ao=False)
-    tp=spline([(0,.17,-.11),(.02,.15,-.19),(.03,.20,-.25)],8); M.raw('tail',clump([A(0,.17,-.10),A(.02,.145,-.18),A(.035,.19,-.245),A(.03,.27,-.27)],.030,.028,(0,1,0),(1.1,.8,1.4,.05),n=10,m=8),R2,'skin',j='tail1')
+    def lick(z): return .045*np.abs(((z*8.2)%1)-.5)*2-.045*np.abs(((z*8.2+.35)%2)/2-.5)   # tongues along the edge of the saddle
+    def bc(V,N):
+        n=noise(V,40,2,.014); C=np.tile(CR,(len(V),1)); y=V[:,1]+n; e=y-(.335+lick(V[:,2])*1.5+.05*ss(.04,.12,V[:,2])); on=(V[:,2]<.10)
+        C=lerp(C,OR,ss(-.006,.006,e)*on); C=lerp(C,RD,ss(.045,.055,e+n)*on); return lerp(C,SO,ss(.105,.080,y+.03*np.sin(np.arctan2(V[:,0],V[:,2])*7)))
+    M.add('body',bd,bc,'fur',(-.24,-.01,-.29),(.24,.64,.27),130,5200,gloss=.1,wind=lambda V:np.clip(.6*ss(.05,.16,V[:,1])+.10,0,1),j=limbw(legs,.082,extra=(lambda V:('head',ss(.47,.55,V[:,1]+.4*np.minimum(V[:,2]-.06,0))),)),aor=.07)
+    for m,jn in((1,'tail2'),(-1,'tail3')):
+        P=np.array(tl[m]); tp=spline(P,26); fr=lambda V,tp=tp:np.argmin(((V[:,None]-tp[None])**2).sum(2),1)/25.+noise(V,40,3,.05)
+        tc=lambda V,N,fr=fr:(lambda t:lerp(lerp(lerp(np.tile(OR,(len(V),1)),RD,(np.abs((t*4.2)%1-.5)<.17)*(t<.66)*1.),CR,ss(.66,.70,t)),SO,ss(.90,.94,t)))(fr(V))
+        jj=lambda V,jn=jn,fr=fr:[('tail1',np.ones(len(V))),(jn,ss(.16,.40,fr(V)))]
+        M.add('tail%d'%m,tube(P,tr,20),tc,'fur',P.min(0)-.08,P.max(0)+.08,64,1050,gloss=.1,wind=lambda V:np.full(len(V),.8),j=jj,aor=.06)
+        b=P[-1]+norm(P[-1]-P[-2])*.012; b[1]+=.004
+        M.raw('fl%d'%m,flame(b,.200 if m>0 else .170,.056,.05*m),fcol(b,.200 if m>0 else .170),'glow',emis=1.0,j=jn,ao=False); M.raw('fi%d'%m,flame(b+A(0,.004,0),.105,.034,.03*m),'#fffbe0','glow',emis=1.6,j=jn,ao=False)
+    h=Head(M,hd,hu); f=U(.3,ell((0,.06,-.08),(.96,.80,.82)),ell((0,-.24,.12),(.94,.56,.72))); f=U(.18,f,*[ell((m*.52,-.30,.30),(.36,.28,.36)) for m in(-1,1)]); f=Sub(f,U(.1,*[ell((m*.42,-.03,1.02),(.28,.30,.24)) for m in(-1,1)]),.2)
+    zf=h.z(f,0,-.33)[0,2]; f=U(.07,f,*[ell((m*.105,-.37,zf-.02),(.150,.115,.10)) for m in(-1,1)],ell((0,-.50,zf-.09),(.12,.08,.09)))
+    ear=lambda k,z,w:U(.05,*[lock([(m*(.50),.42,-.10+z),(m*.62,.80,-.10+z),(m*.735,1.20*k,-.13+z)],w,.13,(m*.35,0,1),prof=(1.2,.92,.42,.06),n=11) for m in(-1,1)])
+    er=Sub(ear(1.,0,.32),ear(.94,.115,.205),.03)
+    skn=h.eyes(f,'wild_gold',ex=.415,ey=-.01,ew=.215,eu=.225,el=.185,tl=.035,rim='#3a2026')
+    edge=lambda l:(lambda ax,z,y:y-(.47-.62*ss(.15,-.55,z)+.13*np.abs(((ax*2.9+.5)%1)-.5)*2-.07))(np.abs(l[:,0]),l[:,2],l[:,1])   # the lit cap, with a flame-tongued edge
+    fm=lambda l,s=1.:(lambda y:s*.125*np.clip(np.interp(y,[-.02,.03,.12,.25,.38,.50],[0,.62,1.,.70,.26,0]),0,1)-np.abs(l[:,0]-.018*np.sin(y*11)))(.0+(l[:,1]-.10)/s*1.0+(1-1/s)*.0)
+    def hc(V,N):
+        l=h.L(V); ax=np.abs(l[:,0]); y=l[:,1]; fr=l[:,2]>.3; C=np.tile(CR,(len(l),1)); e=edge(l)
+        C=lerp(C,OR,ss(-.004,.004,e)); C=lerp(C,RD,ss(.13,.17,e)); C=lerp(C,CR,ss(.052,.044,np.clip(-fm(l),0,1))*fr*(y<.66))
+        for q in(0,1): C=lerp(C,OR,ss(.004,-.004,np.abs(y+.13+.19*q-.25*(ax-.8))-.050*ss(.60,.86,ax))*(ax>.60)*(l[:,2]>-.45))   # stripes on the cheeks
+        C=lerp(C,H_('#ffb09a'),.6*ss(1,0,np.sqrt(((ax-.60)/.22)**2+((y+.34)/.16)**2))*(l[:,2]>.2))
+        C=lerp(C,H_('#ffc0a8'),ss(.55,.62,y)*(N[:,2]>.35)*ss(.17,.12,np.abs(ax-.615-.12*(y-.7)))*(l[:,2]>-.14)*(y<1.02)); return lerp(C,SO,ss(1.02,1.05,y))
+    h.add('head',U(.06,skn,er),hc,'fur',(-1.35,-.95,-1.05),(1.35,1.35,1.15),150,7600,gloss=.1,wind=lambda V:(lambda l:np.clip((.55-.35*ss(.55,.85,l[:,2]))*ss(.02,.16,h.sock(l)+9*(l[:,2]<=.1))*(1-.8*ss(.03,-.02,-fm(l)-.03)*(l[:,2]>.3)),0,1))(h.L(V)),aor=.03)
+    tf=[]   # fluffy cheeks
+    for m in(-1,1):
+        for k,(y,L) in enumerate(((-.16,.16),(-.36,.24),(-.54,.20))): o=A(m*(.84-.05*k),y,.10-.03*k); tf.append(clump([h.G(o-A(m*.16,-.04,0)),h.G(o+A(m*.08,-.02,.0)),h.G(o+A(m*L,-.09,-.03)),h.G(o+A(m*(L+.12),-.21,-.06))],.036,.024,(0,.1,1),(.9,1.15,.7,.04),n=10,m=8))
+    M.furtris=9000; M.raw('cheek',join(tf),H_('#fff9ee'),'fur',gloss=.1,wind=lambda V:np.full(len(V),.35),j='head',aor=.04)
+    for yy,w_,hh,cc,oo in((.10,.115,.44,'#dc3f22',.035),(.115,.060,.24,'#ffc23c',.050)):   # the flame on its brow
+        P=np.array([h.z(f,.055*np.sin(t*6.3)*t,yy+hh*t)[0]+A(0,.35,1)*oo for t in np.linspace(0,1,9)]); h.raw('mark',[clump(P,w_,.012,(0,.4,1),(.25,.9,1.1,.72,.36,.03),n=18,m=10)],cc,'plain',gloss=.15,emis=.12,ao=False)
+    zn=h.z(f,0,-.285)[0,2]; h.add('nose',U(.03,ell((0,-.270,zn+.015),(.070,.040,.045)),ell((0,-.300,zn+.015),(.030,.030,.040))),'#e8607a','plain',(-.2,-.45,zn-.15),(.2,-.1,zn+.2),30,240,gloss=.7)
+    for m in(-1,1): h.smile(f,[0,m*.05,m*.12,m*.19,m*.235],[-.395,-.455,-.475,-.445,-.385],.016)
+    wk=[]
+    for m in(-1,1):
+        for k,(y,dy) in enumerate(((-.30,.07),(-.40,-.03))): p=h.z(f,m*.50,y)[0]; wk.append(sweep([p,p+A(m*.26,dy*.6,.02),p+A(m*.50,dy*1.0-.02,-.06)],.012,.012,9,seg=5,prof=(1.2,.9,.15)))
+    h.raw('whisk',wk,'#6a5258','plain',ao=False)
+    collar(M,bd,(0,.445,.100),(0,.90,.44),.018,.018)
 @spirit('kappachi')
 def _(M):
     hd=A(0,.570,.03); hu=.255; ar=[('legFL',(.125,.345,.03),(.225,.225,.095)),('legFR',(-.125,.345,.03),(-.225,.225,.095))]; lg=[('legBL',(.078,.18,0),(.095,.03,.03)),('legBR',(-.078,.18,0),(-.095,.03,.03))]; T1,T2='#3fb79a','#23806f'
@@ -429,6 +438,6 @@ def oni(M,free=False):
 def _(M): oni(M)
 @spirit('naobi')
 def _(M): oni(M,True)
-def make(n): M=Model(n); M.info=dict(kind='beast'); S[n](M); M.furtris=5000; M.save()
+def make(n): M=Model(n); M.info=dict(kind='beast'); S[n](M); M.furtris=getattr(M,'furtris',5000); M.save()
 if __name__=='__main__':
     for n in (sys.argv[1:] or S): make(n)

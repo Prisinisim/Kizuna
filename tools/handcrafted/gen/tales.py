@@ -12,7 +12,7 @@ def load(n):
 # ring: centre, normal, joint. head: centre, size, joint. brow: height of the crest on the front of the head. mask: side of the head (x,y,z, yaw, roll, size)
 C=dict(
  kohaku=dict(ring=((0,.475,.115),(0,.86,.50)),head=((0,.640,.215),.235),brow=.80,mask=((-.165,.835,.165),-38,24,.105),pad=.050,sh=1.,hot=0,leaf=(.03,.895,.20),box=.172),
- hinoko=dict(ring=((0,.365,.01),(0,1,.06)),head=((0,.565,.02),.265),brow=.735,mask=((-.225,.72,.10),-52,24,.105),pad=.022,sh=.95,hot=1,leaf=None),
+ hinoko=dict(ring=((0,.445,.100),(0,.90,.44)),head=((0,.590,.135),.255),brow=.765,mask=((-.205,.745,.14),-44,24,.105),pad=.036,sh=.95,hot=1,leaf=None,box=.165),
  kappachi=dict(ring=((0,.372,.02),(0,1,.06)),head=((0,.570,.03),.255),brow=.700,mask=((-.215,.70,.13),-52,20,.105),pad=.022,sh=.95,hot=0,leaf=None),
  tsuchimaru=dict(ring=((0,.360,.05),(0,1,.10)),head=((0,.545,.075),.250),brow=.700,mask=((-.180,.715,.17),-42,22,.105),pad=.050,sh=1.,hot=0,leaf=None),
  takosuzume=dict(ring=((0,.395,.05),(0,1,.0)),head=((0,.52,.05),.20),brow=.640,mask=((-.125,.665,.10),-38,24,.090),pad=.016,sh=.8,hot=0,leaf=(.02,.72,.05),j='body',jh='body',box=.17),
@@ -81,7 +81,7 @@ def wildfire(f):
     H=A(*f.c['head'][0]); hu=f.c['head'][1]; y=f.c['brow']; V=f.core
     for x,hh,l in((0,.24,0),(.058,.18,.32),(-.058,.18,-.32),(.108,.12,.6),(-.108,.12,-.6)):   # and a crest on the head
         zz=H[2]-hu*.10; m=(np.abs(V[:,0]-x*s)<.028)&(np.abs(V[:,2]-zz)<.05); ty=V[m][:,1].max() if m.any() else y+.05
-        if f.n in('hinoko','chochinbo','kappachi','namazubo'): zz=H[2]-hu*.62; ty=H[1]+hu*.74; x*=1.6
+        if f.n in('chochinbo','kappachi','namazubo'): zz=H[2]-hu*.62; ty=H[1]+hu*.74; x*=1.6
         put(A(x*s,ty-.018,zz),A(l,1,-.22),hh*s*1.05,.044*s,jh,(0,.1,-.25))
     fr=f.at(0.,.020); M.add('gem',ell(fr+A(0,-.012,.010),(.026*s,.030*s,.018)),cs[1],'crystal',fr-.06,fr+.06,36,260,gloss=.8,emis=.45,j=jb,ao=False)
     return M

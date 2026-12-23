@@ -40,7 +40,6 @@ var wide := false
 var touch := false
 var quality := 1
 
-var aim := Vector2.ZERO    # where the ground arrow points
 var hot := []            # what can be pressed this frame, later ones on top
 var ptr := {}            # finger or mouse -> what it is doing
 var hover := Vector2(-999, -999)
@@ -1005,7 +1004,6 @@ func draw_hud() -> void:
 		A = bars.guide
 		draw_guide()
 		A = 1.0
-	elif game.w3d: game.w3d.point()
 	var a: float = bars.hud
 	if a > 0.02:
 		A = a
@@ -1074,10 +1072,9 @@ func on_ground(x: float, z: float, h := 0.03) -> Vector2:
 	return main.from_stage(game.w3d.cam.unproject_position(Vector3(x, h, z))) / S
 
 
-# A gold arrow on the ground by your feet, a marker over the place to go, and the names on road signs.
+# The names on road signs, once you are near enough to read them.
 func draw_guide() -> void:
 	var w3 = game.w3d
-	w3.point()
 	if w3.me == null or w3.built_for != game.world: return
 	var me: Vector3 = w3.me.position
 	var full := A
@@ -1106,20 +1103,6 @@ func draw_guide() -> void:
 			A = full * sin(k * PI)
 			tx("z", z0 + Vector2(8.0 + 16.0 * k + 3.0 * sin(k * 9.0), -34.0 * k), 13.0 + 9.0 * k, CREAM, 1, tf, 2.0, Color("#5a4a9a"))
 	A = full
-	if not game.show_way: return
-	var way: Array = game.guide.follow()
-	if way.size() < 2: return
-	var end: Vector2i = way[-1]
-	var far := Vector2(end.x + 0.5 - me.x, end.y + 0.5 - me.z).length()
-	var next: Vector2i = way[mini(4, way.size() - 1)]
-	var dir := Vector2(next.x + 0.5 - me.x, next.y + 0.5 - me.z).normalized()
-	aim = dir if aim == Vector2.ZERO else aim.lerp(dir, 1.0 - exp(-dt * 7.0))
-	if far > 1.7 and aim.length() > 0.05:
-		var u := aim.normalized()
-		w3.point(Vector2(me.x, me.z) + u * (1.15 + 0.6 * maxf(0.0, -u.y) + 0.07 * sin(clock * 5.0)), u, A)
-	var top_ := on_ground(end.x + 0.5, end.y + 0.5, 1.7 if game.npc_at(end.x, end.y) != null else 1.0)
-	if Rect2(16, top + 80, W - 32, H - top - 120).has_point(top_) and far > 1.2:
-		disc("gold", "down", top_ + Vector2(0, -16 - 4.0 * absf(sin(clock * 3.2))), 13)
 
 
 func keycap(k: String, c: Vector2) -> void:

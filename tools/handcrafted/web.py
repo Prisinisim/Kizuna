@@ -9,8 +9,9 @@ if '-n' not in sys.argv: print(subprocess.run([G,'--headless','--path',H+'proj',
 shutil.copy(H+'licenses.txt',O+'licenses.txt')
 for f in ['index.js','index.wasm','index.audio.worklet.js','.nojekyll']: shutil.copy(K+f,O+f)
 ic=Image.open(H+'icon-1024.png'); ic.resize((192,192),1).save(O+'index.icon.png'); ic.resize((180,180),1).save(O+'index.apple-touch-icon.png'); ic.resize((512,512),1).save(O+'icon-512.png')
-Image.open('/tmp/load.png').convert('RGB').resize((900,900),1).save(O+'load.jpg',quality=80)
-Image.open(H+'proj/art/logo.png').resize((650,280),1).save(O+'logo.webp',quality=88)
+for f in os.listdir(H+'loadart'): shutil.copy(H+'loadart/'+f,O+f)
+for f in('load.jpg','logo.webp'):
+    if os.path.exists(O+f): os.remove(O+f)
 s=open(H+'page.html').read()
 head=re.search(r'^html/head_include="(.*?)"\nhtml',open(H+'proj/export_presets.cfg').read(),re.S|re.M).group(1).replace('\\"','"')
 sound=[x for x in re.findall(r'<script>.*?</script>',head,re.S) if 'audioSession' in x][0]

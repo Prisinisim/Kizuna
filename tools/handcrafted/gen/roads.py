@@ -54,6 +54,7 @@ def forge(D,I):
     D['areas']['komori']['npcs'].append(dict(id='lastlight',name='MAGATSU',x=12,y=3,spirit='magatsu',blighted=True,lv=34,facing='down',text=['...']))
     S=D['spirits']; S['naobi']={**S['magatsu'],'name':'NAOBI','learn':[[1,'headbutt'],[1,'moon_dash'],[1,'glare'],[1,'starfall']],'hp':90,'atk':64,'def':62,'spd':60,'likes':'mochi','about':'What was under the mask all along. It keeps a light on for anyone who is late getting home.'}
     D['spirit_order'].append('naobi')
+    S['hinoko'].update(awakens='KAENMATA',about='A hearth cat with a candle on each tail. Leave a door open on a cold night and it will keep your fire lit until morning.')
 # Places only a spirit mask can reach: a swim, a glide, or a trail behind moonlit bushes.
 CH={'.':'grass',',':'flowers','w':'tallgrass','_':'path','T':'tree','~':'water','^':'gap','v':'veil','C':'chest','S':'shrine','!':'sign'}
 ISLE="""~~~~~~~~~~~~~~~~~~~~~~~~

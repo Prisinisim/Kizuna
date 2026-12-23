@@ -25,7 +25,6 @@ var masks               # spirit masks: masks.gd
 var blades              # swords forged from two spirits: blades.gd
 var forge = null        # the forging scene, while it plays
 var tale_card = null    # a page of a spirit's tale {s, head, big, verse, foot, form, born}
-var show_way := true    # the arrow on the ground
 var TID := {}          # tile name -> logical id
 
 # input
@@ -508,7 +507,6 @@ func _load_settings() -> void:
 		var p = JSON.parse_string(f.get_as_text())
 		if p is Dictionary:
 			fast_text = bool(p.get("fast_text", false))
-			show_way = bool(p.get("show_way", true))
 			music_level = int(p.get("music", 7))
 			sound_level = int(p.get("sound", 7))
 			picture = int(p.get("picture", -1))
@@ -517,7 +515,7 @@ func _load_settings() -> void:
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"fast_text": fast_text, "show_way": show_way, "music": music_level, "sound": sound_level, "picture": picture}))
+		f.store_string(JSON.stringify({"fast_text": fast_text, "music": music_level, "sound": sound_level, "picture": picture}))
 
 
 # ------------------------------------------------------------------ world
@@ -2018,13 +2016,13 @@ func options_menu() -> void:
 		m.rows = [{"t": "Music", "i": "note", "c": "blue", "v": music_level}, {"t": "Sound", "i": "sound", "c": "gold", "v": sound_level},
 			{"t": "Text speed", "i": "talk", "c": "red", "right": "Fast" if fast_text else "Normal"},
 			{"t": "Picture", "i": "flame", "c": "wind", "right": ["Smooth", "Balanced", "Best"][ui.quality]},
-			{"t": "Guide arrow", "i": "map", "c": "gold", "right": "On" if show_way else "Off"}, {"t": "Done", "i": "check", "c": "sky"}]
+			{"t": "Done", "i": "check", "c": "sky"}]
 		m.items = m.rows
 		await tick
 		var before: int = m.cur
 		if is_pressed("up") and m.cur > 0:
 			m.cur -= 1
-		if is_pressed("down") and m.cur < 5:
+		if is_pressed("down") and m.cur < 4:
 			m.cur += 1
 		if m.cur != before:
 			sfx("blip")
@@ -2034,7 +2032,7 @@ func options_menu() -> void:
 			step = -1
 		elif is_pressed("right"):
 			step = 1
-		elif is_pressed("a") and m.cur < 5:
+		elif is_pressed("a") and m.cur < 4:
 			step = 1
 			tap = true
 		if m.pick >= 0:
@@ -2047,13 +2045,13 @@ func options_menu() -> void:
 				snd.set_levels(music_level, sound_level)
 				sfx("blip")
 				_save_settings()
-			elif m.cur == 5:
+			elif m.cur == 4:
 				sfx("select")
 				break
 			else:
 				step = 1
 				tap = true
-		if step != 0 and m.cur < 5:
+		if step != 0 and m.cur < 4:
 			if m.cur == 0:
 				music_level = clampi(music_level + step, 0, 10) if not tap else (music_level + 1) % 11
 			elif m.cur == 1:
@@ -2062,12 +2060,10 @@ func options_menu() -> void:
 				fast_text = not fast_text
 			elif m.cur == 3:
 				ui.set_quality((ui.quality + step + 3) % 3)
-			elif m.cur == 4:
-				show_way = not show_way
 			snd.set_levels(music_level, sound_level)
 			sfx("blip")
 			_save_settings()
-		if is_pressed("b") or (is_pressed("a") and m.cur == 5):
+		if is_pressed("b") or (is_pressed("a") and m.cur == 4):
 			sfx("select")
 			break
 	menus.erase(m)

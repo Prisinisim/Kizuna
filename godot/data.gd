@@ -15556,7 +15556,7 @@ const DATA = {
    "spd": 62,
    "exp": 62,
    "likes": "onigiri",
-   "awakens": "KAENONI",
+   "awakens": "KAENMATA",
    "learn": [
     [
      1,
@@ -15583,7 +15583,7 @@ const DATA = {
      "inferno"
     ]
    ],
-   "about": "A tiny oni whose candle horn never goes out."
+   "about": "A hearth cat with a candle on each tail. Leave a door open on a cold night and it will keep your fire lit until morning."
   },
   "kappachi": {
    "name": "KAPPACHI",

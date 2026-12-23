@@ -13,44 +13,65 @@
 html,body,#canvas{margin:0;padding:0;border:0}
 body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;font:700 17px/1.4 ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif}
 #canvas{display:block;outline:none}
-#status{position:fixed;inset:0;background:#9ccbe8 url(load.jpg) center/cover;display:flex;flex-direction:column;align-items:center;justify-content:space-between;transition:opacity .5s}
+#status{--w:max(min(203vw,184vh),300px);position:fixed;inset:0;overflow:hidden;background:linear-gradient(#f7b48e 0,#ffd2a3 26%,#ffeac8 52%,#fff3dc 100%);transition:opacity .5s}
 #status.gone{opacity:0;pointer-events:none}
-#status>img{width:min(78vw,40vh,460px);margin-top:max(7vh,env(safe-area-inset-top))}
-#box{box-sizing:border-box;width:min(88vw,440px);margin-bottom:max(5vh,calc(env(safe-area-inset-bottom) + 10px));padding:16px 20px 18px;border-radius:22px;background:#fff6e2;border:3px solid #5d3a20;box-shadow:0 5px 0 #5d3a2077;text-align:center}
+#rays,#sun,#world,#shade,.w{position:absolute;left:50%;pointer-events:none}
+#sun{top:14%;width:calc(var(--w)*.30);height:calc(var(--w)*.30);margin-left:calc(var(--w)*-.15);border-radius:50%;background:#fff8e4;box-shadow:0 0 0 calc(var(--w)*.022) #fff8e455,0 0 0 calc(var(--w)*.05) #fff8e433}
+#rays{top:14%;width:calc(var(--w)*1.7);height:calc(var(--w)*1.7);margin:calc(var(--w)*-.70) 0 0 calc(var(--w)*-.85);border-radius:50%;background:repeating-conic-gradient(#fffaf02e 0 9deg,#fff0 9deg 18deg);animation:turn 120s linear infinite}
+.hang{position:absolute;top:0;transform-origin:50% 0;animation:sway 7s ease-in-out infinite alternate;pointer-events:none}
+.hang::before{content:"";position:absolute;left:50%;top:0;bottom:calc(var(--s)*var(--k));width:2px;margin-left:-1px;background:#c98f6a88}
+.hang svg{position:absolute;left:0;bottom:0;width:100%;height:auto;filter:drop-shadow(0 5px 0 #c97f5533)}
+@keyframes sway{from{transform:rotate(-2.6deg)}to{transform:rotate(2.6deg)}}
+#world{top:50%;width:var(--w);height:var(--w);margin:calc(var(--w)*-.1471) 0 0 calc(var(--w)*-.5);animation:back 48s linear infinite}
+#world img{display:block;width:100%;height:100%}
+#shade{top:50%;width:calc(var(--w)*.7058);height:calc(var(--w)*.7058);margin-left:calc(var(--w)*-.3529);border-radius:50%;background:radial-gradient(circle at 50% 8%,#fff6 0,#fff0 34%,#6a2f3a00 52%,#6a2f3a66 100%)}
+.pic{opacity:0;transition:opacity .6s}.lit .pic{opacity:1}
+@keyframes back{to{transform:rotate(-360deg)}}
+.w{top:50%;height:calc(var(--w)*.3529);width:0;transform-origin:50% 100%}
+.hop{position:absolute;left:0;top:0;opacity:0;transform:translateY(calc(var(--w)*-.13)) scale(.5)}
+.in .hop{opacity:1;transform:none;transition:opacity .15s,transform .55s cubic-bezier(.3,1.7,.5,1)}
+.hop u{position:absolute;left:calc(var(--w)*-.026);top:calc(var(--w)*-.0035);width:calc(var(--w)*.052);height:calc(var(--w)*.012);border-radius:50%;background:#4a2a1c4d}
+.hop b{position:absolute;overflow:hidden;width:calc(var(--w)*.134);height:calc(var(--w)*.134);left:calc(var(--w)*-.067);bottom:calc(var(--w)*-.0045)}
+.hop i{position:absolute;left:0;top:0;width:1200%;height:100%;background-size:100% 100%;animation:step 1s steps(12) infinite}
+@keyframes step{to{transform:translateX(-100%)}}
+#box{position:absolute;left:50%;bottom:max(4vh,calc(env(safe-area-inset-bottom) + 10px));box-sizing:border-box;width:min(90vw,460px);transform:translateX(-50%);display:grid;grid-template-columns:62px 1fr;column-gap:15px;align-items:center;padding:14px 20px 14px 16px;border-radius:24px;background:#fff6e2f5;border:3px solid #5d3a20;box-shadow:0 5px 0 #5d3a2066}
+#ring{width:62px;height:62px}
+#ring svg,#spin svg{display:block;width:100%;height:100%;animation:turn 1.5s linear infinite;will-change:transform}
 #say{display:flex;justify-content:space-between;gap:12px;text-align:left}
-#bar{position:relative;height:20px;margin:26px 0 0;border-radius:12px;background:#e9d6b4;border:3px solid #5d3a20}
-#clip{position:absolute;inset:0;border-radius:9px;overflow:hidden}
-#fill{position:absolute;inset:0;transform:translateX(-96%);transition:transform .25s;background:linear-gradient(#ff8f4a,#e8452c);border-radius:9px;overflow:hidden}
-#fill::after{content:"";position:absolute;inset:0 -56px 0 0;background:repeating-linear-gradient(115deg,#fff0 0 14px,#fff6 14px 28px);opacity:0}
-#run{position:absolute;inset:0;transform:translateX(4%);transition:transform .25s;pointer-events:none}
-#run img{position:absolute;left:-21px;bottom:1px;width:42px;height:42px;border-radius:50%;border:3px solid #5d3a20;box-sizing:border-box}
-.busy #fill::after{opacity:1;animation:slide .9s linear infinite}
-.busy #run img{animation:hop .7s ease-in-out infinite alternate}
-@keyframes slide{from{transform:translateX(-31px)}to{transform:translateX(0)}}
-@keyframes hop{from{transform:translateY(0)}to{transform:translateY(-9px)}}
-#hint{margin:12px 0 0;font-weight:500;font-size:15px}
-#hint:empty{display:none}
-#again{display:none;margin:14px auto 0;padding:12px 26px;font:inherit;font-size:18px;color:#fff8ea;background:#e0452f;border:3px solid #5d3a20;border-radius:16px;box-shadow:0 4px 0 #5d3a20;touch-action:manipulation}
-#code{margin:10px 0 0;font:500 12px/1.4 ui-monospace,monospace;color:#8a6845;overflow-wrap:anywhere}
+#bar{position:relative;height:13px;margin:7px 0 0;border-radius:8px;background:#e6d0a8;box-shadow:inset 0 2px 0 #5d3a2030;overflow:hidden}
+#fill{position:absolute;inset:0;transform:translateX(-96%);transition:transform .25s;border-radius:8px;background:repeating-linear-gradient(118deg,#ec4b34 0 7px,#c4311f 7px 9px,#ff8a6a 9px 11px,#ec4b34 11px 14px);box-shadow:inset 0 -3px 0 #a3261c55}
+#hint{grid-column:1/-1;margin:10px 2px 0;font-weight:500;font-size:14.5px;line-height:1.35;min-height:2.7em;display:flex;align-items:center;justify-content:center;text-align:center;transition:opacity .3s}
+#again{grid-column:1/-1;display:none;margin:10px auto 2px;padding:12px 26px;font:inherit;font-size:18px;color:#fff8ea;background:#e0452f;border:3px solid #5d3a20;border-radius:16px;box-shadow:0 4px 0 #5d3a20;touch-action:manipulation}
+#code{grid-column:1/-1;margin:8px 0 0;font:500 12px/1.4 ui-monospace,monospace;color:#8a6845;overflow-wrap:anywhere;text-align:center}
 #code:empty{display:none}
-.stuck #bar{display:none}
-.stuck #say{justify-content:center;text-align:center}
-.stuck #pct{display:none}
+.stuck #bar,.stuck #ring,.stuck #pct{display:none!important}
+.stuck #main{grid-column:1/-1}
+.stuck #say{justify-content:center;text-align:center;font-size:19px}
 .stuck #again,.slow #again{display:block}
-#spin{display:none;position:fixed;left:50%;top:58%;width:46px;height:46px;margin-left:-23px;pointer-events:none}
-#spin i{display:block;width:100%;height:100%;box-sizing:border-box;border-radius:50%;border:6px solid #fff8ea44;border-top-color:#ffd06a;animation:turn .8s linear infinite}
+@media(max-height:480px){#hint{min-height:0;margin-top:6px;font-size:13.5px}#box{padding:9px 16px 9px 12px;grid-template-columns:48px 1fr;bottom:10px}#ring{width:48px;height:48px}}
+#spin{display:none;position:fixed;left:50%;top:58%;width:64px;height:64px;margin-left:-32px;pointer-events:none;filter:drop-shadow(0 3px 0 #0003)}
 @keyframes turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#world,#rays,.hang,.hop i{animation:none}}
 </style>
 <!--SOUND-->
 </head>
 <body>
 <canvas id="canvas"></canvas>
-<div id="spin"><i></i></div>
+<div id="spin"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#fff6e2"/><circle cx="32" cy="32" r="26" fill="none" stroke="#5d3a20" stroke-opacity=".16" stroke-width="6"/><g fill="none" stroke-linecap="round"><path d="M48.7 12.1A26 26 0 1 1 19.0 9.5" stroke="#a3261c" stroke-width="7.5"/><path d="M48.7 12.1A26 26 0 1 1 19.0 9.5" stroke="#ec4b34" stroke-width="5"/><path d="M49.4 12.7A26 26 0 1 1 19.0 9.5" stroke="#ffb199" stroke-width="3.4" stroke-dasharray="1.6 5.2" stroke-linecap="butt"/><g stroke="#a3261c" stroke-width="6"><path transform="rotate(0 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(90 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(180 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(270 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/></g><g stroke="#ec4b34" stroke-width="3.6"><path transform="rotate(0 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(90 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(180 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(270 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/></g></g><circle cx="32" cy="32" r="3.6" fill="#ffc84a" stroke="#8a5210" stroke-width="1.3"/><circle cx="22.3" cy="7.9" r="5.6" fill="#ffc84a" stroke="#8a5210" stroke-width="1.6"/></svg></div>
 <div id="status">
-	<img src="logo.webp" alt="Kizuna">
+	<div id="rays"></div><div id="sun"></div>
+	<div class="hang" style="left:max(-6vw,calc(50% - 420px));--s:clamp(104px,17vw,190px);--k:.40;width:var(--s);height:17vh"><svg viewBox="0 0 160 84" width="160"><path d="M30 78a22 22 0 0 1 0-44 30 30 0 0 1 56-14 26 26 0 0 1 42 20 19 19 0 0 1 2 38z" fill="#fffdf6" stroke="#e9c9a4" stroke-width="2.5"/><path d="M50 60a13 13 0 1 1 13-13M96 62a11 11 0 1 1 11-11" fill="none" stroke="#f0b48f" stroke-width="3.4" stroke-linecap="round"/></svg></div>
+	<div class="hang" style="left:calc(50% + min(13vw,190px));--s:clamp(92px,14vw,160px);--k:.40;width:var(--s);height:27vh;animation-duration:9s;animation-delay:-4s"><svg viewBox="0 0 160 84" width="160"><path d="M30 78a22 22 0 0 1 0-44 30 30 0 0 1 56-14 26 26 0 0 1 42 20 19 19 0 0 1 2 38z" fill="#fffdf6" stroke="#e9c9a4" stroke-width="2.5"/><path d="M50 60a13 13 0 1 1 13-13M96 62a11 11 0 1 1 11-11" fill="none" stroke="#f0b48f" stroke-width="3.4" stroke-linecap="round"/></svg></div>
+	<div class="hang" style="left:calc(50% - min(28vw,330px));--s:clamp(54px,8vw,92px);--k:.45;width:var(--s);height:33vh;animation-duration:6s;animation-delay:-2s"><svg viewBox="0 0 120 80" width="100%"><path d="M4 30 46 44 34 58z" fill="#e8573f"/><path d="M46 44 60 4 74 46z" fill="#ff8a6a"/><path d="M60 4 74 46 92 18z" fill="#ef6249"/><path d="M34 58 46 44 74 46 66 60z" fill="#fff1dc"/><path d="M74 46 104 22 116 30 103 30 72 56z" fill="#f4745a"/></svg></div>
+	<div class="hang" style="left:calc(50% + min(36vw,440px));--s:clamp(44px,6vw,74px);--k:.45;width:var(--s);height:13vh;animation-duration:5.5s;animation-delay:-3s"><svg viewBox="0 0 120 80" width="100%"><path d="M4 30 46 44 34 58z" fill="#e8573f"/><path d="M46 44 60 4 74 46z" fill="#ff8a6a"/><path d="M60 4 74 46 92 18z" fill="#ef6249"/><path d="M34 58 46 44 74 46 66 60z" fill="#fff1dc"/><path d="M74 46 104 22 116 30 103 30 72 56z" fill="#f4745a"/></svg></div>
+	<div id="world" class="pic"><img id="ball" src="world.webp" alt=""></div><div id="shade" class="pic"></div>
+	<div id="walk" class="pic"><div class="w in" data-at="0" style="transform:rotate(4deg)"><div class="hop"><u></u><b><i style="background-image:url(w_player.webp);animation-delay:-0.00s"></i></b></div></div><div class="w in" data-at="0" style="transform:rotate(-8deg)"><div class="hop"><u></u><b><i style="background-image:url(w_kohaku.webp);animation-delay:-0.13s"></i></b></div></div><div class="w" data-at="8" style="transform:rotate(-18.5deg)"><div class="hop"><u></u><b><i style="background-image:url(w_hinoko.webp);animation-delay:-0.26s"></i></b></div></div><div class="w" data-at="22" style="transform:rotate(18deg)"><div class="hop"><u></u><b><i style="background-image:url(w_takosuzume.webp);animation-delay:-0.39s"></i></b></div></div><div class="w" data-at="36" style="transform:rotate(-28.5deg)"><div class="hop"><u></u><b><i style="background-image:url(w_tsuchimaru.webp);animation-delay:-0.52s"></i></b></div></div><div class="w" data-at="50" style="transform:rotate(29deg)"><div class="hop"><u></u><b><i style="background-image:url(w_kappachi.webp);animation-delay:-0.65s"></i></b></div></div><div class="w" data-at="64" style="transform:rotate(-38deg)"><div class="hop"><u></u><b><i style="background-image:url(w_tsukiusa.webp);animation-delay:-0.78s"></i></b></div></div><div class="w" data-at="78" style="transform:rotate(40deg)"><div class="hop"><u></u><b><i style="background-image:url(w_chochinbo.webp);animation-delay:-0.91s"></i></b></div></div></div>
 	<div id="box">
-		<div id="say" role="status"><span id="what">Loading the game</span><span id="pct">0%</span></div>
-		<div id="bar"><div id="clip"><div id="fill"></div></div><div id="run"><img src="index.icon.png" alt=""></div></div>
+		<div id="ring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#fff6e2"/><circle cx="32" cy="32" r="26" fill="none" stroke="#5d3a20" stroke-opacity=".16" stroke-width="6"/><g fill="none" stroke-linecap="round"><path d="M48.7 12.1A26 26 0 1 1 19.0 9.5" stroke="#a3261c" stroke-width="7.5"/><path d="M48.7 12.1A26 26 0 1 1 19.0 9.5" stroke="#ec4b34" stroke-width="5"/><path d="M49.4 12.7A26 26 0 1 1 19.0 9.5" stroke="#ffb199" stroke-width="3.4" stroke-dasharray="1.6 5.2" stroke-linecap="butt"/><g stroke="#a3261c" stroke-width="6"><path transform="rotate(0 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(90 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(180 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(270 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/></g><g stroke="#ec4b34" stroke-width="3.6"><path transform="rotate(0 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(90 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(180 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(270 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/></g></g><circle cx="32" cy="32" r="3.6" fill="#ffc84a" stroke="#8a5210" stroke-width="1.3"/><circle cx="22.3" cy="7.9" r="5.6" fill="#ffc84a" stroke="#8a5210" stroke-width="1.6"/></svg></div>
+		<div id="main">
+			<div id="say" role="status"><span id="what">Loading Kizuna</span><span id="pct">0%</span></div>
+			<div id="bar"><div id="fill"></div></div>
+		</div>
 		<p id="hint"></p>
 		<button id="again" type="button">Try again</button>
 		<p id="code"></p>
@@ -86,10 +107,25 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 		el('spin').style.display = 'none';
 		box.className = 'stuck';
 		el('what').textContent = title;
-		el('hint').textContent = text;
+		hint(text);
 		code(why);
 		if (step !== 'start') mark(0);
 	}
+	// The little world shows once its picture is in, and the spirits join the walk one by one.
+	const cast = document.querySelectorAll('.w'), ball = el('ball'), lit = function () { st.classList.add('lit'); };
+	if (ball.complete) lit(); else ball.addEventListener('load', lit);
+
+	// Something to read meanwhile. Anything the loader has to say comes first.
+	const TIPS = ['Every pair of spirits can become a blade. Tetsu in Tsurugi Town forges them.', 'Wild spirits hide in the tall blue-green grass.', 'How you fight beside a spirit shapes the tale it grows into.', 'Wander off the road. Chests like quiet corners.', 'Some places can only be reached wearing a spirit mask.', 'Bosses you calm can join a legendary pair.'];
+	let tip = Math.floor(Math.random() * TIPS.length), said = false;
+	const hint = function (t) { said = !!t; el('hint').textContent = t || TIPS[tip]; };
+	hint('');
+	const tips = setInterval(function () {
+		if (over || step === 'play') { clearInterval(tips); return; }
+		if (said) return;
+		el('hint').style.opacity = 0;
+		setTimeout(function () { tip = (tip + 1) % TIPS.length; if (!said) el('hint').textContent = TIPS[tip]; el('hint').style.opacity = 1; }, 320);
+	}, 6000);
 	el('again').addEventListener('click', function () { location.reload(); });
 
 	function draw() {
@@ -97,15 +133,14 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 		if (p < shown) return;
 		shown = p;
 		el('fill').style.transform = 'translateX(' + (Math.max(0.04, p) * 100 - 100) + '%)';
-		el('run').style.transform = 'translateX(' + Math.max(4, p * 100) + '%)';
+		for (const w of cast) if (p * 100 >= +w.dataset.at) w.classList.add('in');
 		el('pct').textContent = Math.floor(p * 100) + '%';
 		if (p >= 1 && step === 'download') {
 			step = 'start';
 			began = Date.now();
-			box.className = 'busy';
 			el('what').textContent = 'Starting the game';
-			el('pct').textContent = '';
-			el('hint').textContent = 'Almost there. This part can take a few seconds.';
+			el('pct').textContent = 'Almost there';
+			hint('');
 			mark(died + 1);
 		}
 	}
@@ -135,7 +170,7 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 						got[name] = sent;
 						moved = Date.now();
 						tries = 0;
-						if (box.classList.contains('slow')) { box.classList.remove('slow'); el('hint').textContent = ''; }
+						if (box.classList.contains('slow')) { box.classList.remove('slow'); hint(''); }
 						draw();
 					}
 					clearTimeout(quiet);
@@ -162,11 +197,11 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 		const now = Date.now();
 		if (step === 'download' && now - moved > 12000) {
 			box.classList.add('slow');
-			el('hint').textContent = navigator.onLine === false ? 'You seem to be offline. It carries on when you are back.' : 'The connection is slow. Still trying.';
+			hint(navigator.onLine === false ? 'You seem to be offline. It carries on when you are back.' : 'The connection is slow. Still trying.');
 		}
 		if (step === 'start' && now - began > 45000) {
 			box.classList.add('slow');
-			el('hint').textContent = 'This is taking longer than it should. You can wait, or try again.';
+			hint('This is taking longer than it should. You can wait, or try again.');
 			code(problem);
 		}
 	}, 1000);
@@ -192,7 +227,7 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 	window.addEventListener('error', function (e) { problem = e.message || problem; });
 	window.addEventListener('unhandledrejection', function (e) { problem = String(e.reason && e.reason.message || e.reason || problem); });
 	window.kzArgs = died >= 1 ? ['--', '--lite'] : [];
-	if (died >= 1) el('hint').textContent = 'It closed while starting last time, so this try uses lighter graphics.';
+	if (died >= 1) hint('It closed while starting last time, so this try uses lighter graphics.');
 }());
 </script>
 <script src="index.js"></script>

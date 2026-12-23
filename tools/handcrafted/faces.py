@@ -2,7 +2,7 @@
 import json,os,math,subprocess
 from PIL import Image
 H=os.path.expanduser('~/w/k2/')
-C=dict(player=(1.19,.47),kohaku=(.76,.37),hinoko=(.68,.47),kappachi=(.58,.28),tsuchimaru=(.56,.30),takosuzume=(.58,.43),chochinbo=(.47,.52),kurohebi=(1.70,.47),ishikoma=(.64,.30),toribi=(.44,.46),namazubo=(.38,.50),kamaita=(.66,.34),tsukiusa=(.64,.38),magatsu=(1.52,.70),naobi=(1.52,.70))
+C=dict(player=(1.19,.47),kohaku=(.76,.37),hinoko=(.70,.40),kappachi=(.58,.28),tsuchimaru=(.56,.30),takosuzume=(.58,.43),chochinbo=(.47,.52),kurohebi=(1.70,.47),ishikoma=(.64,.30),toribi=(.44,.46),namazubo=(.38,.50),kamaita=(.66,.34),tsukiusa=(.64,.38),magatsu=(1.52,.70),naobi=(1.52,.70))
 o=[];v=[]
 for i,(n,(y,h)) in enumerate(C.items()):
     x=i*30.; o.append(dict(m='kohaku_sit' if n=='kohaku' else n,p=[x,0,0],yaw=20)); d=h*1.04/math.tan(math.radians(9)); v.append(dict(eye=[x,y+d*.16,d],at=[x,y,0],fov=18))

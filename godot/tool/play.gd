@@ -186,3 +186,7 @@ func visit(a: Array) -> void:
 	for k in a: m.game.G.flags.lands[k] = true
 func swapface(_id: String) -> void: m.game.G.masks = ["kappa"]
 func sum() -> void: m.game.summary = m.game.G.party[0]
+func lead(id: String, form := "") -> void:   # this spirit walks with you
+	var s: Dictionary = m.game.make_spirit(id, 14)
+	m.game.G.party = [s]
+	if form != "": m.game.tales.of(s).ch = 2; m.game.tales.of(s).form = form
