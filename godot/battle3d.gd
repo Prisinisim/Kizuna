@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # The fights and the title picture: a little stage for each place, seen from behind
 # your shoulder. game.gd runs the fight; this node only acts it out.
 extends Node3D

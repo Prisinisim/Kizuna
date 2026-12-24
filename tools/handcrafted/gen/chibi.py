@@ -75,12 +75,12 @@ def hcol(L,hair,lo=.72,hi=.5):
     c=srgb(hair)
     def f(V,N): l=L(V); return np.tile(c,(len(V),1))*(lo+hi*ss(-.9,1.2,l[:,1])+.22*(noise3(l*A(7,1.,7),1,3)-.5))[:,None]
     return f
-def dome(M,h,hair,back=-.62,front=.42,side=.30,grow=1.075,knot=(0,1.0,-.40),res=90,tris=1800):
+def dome(M,h,hair,back=-.62,front=.42,side=.30,grow=1.075,knot=(0,1.0,-.40),res=90,tris=1800,top=None):
     """smooth scalp of combed hair, grooves run to the knot"""
     W,L,G=h['W'],h['L'],h['G']; X=h['p']['wide']; b=ell((0,.18,-.10),(1.0*X*grow,.90*grow,.97*grow)); cut=ell((0,front-1.10,1.02),(.93*X,1.10,1.0)); k=np.asarray(knot,float)
     low=lambda P:back+(side-back)*ss(-.35,.45,P[:,2])-P[:,1]
     def f(P):
-        d=smax(smax(b(P),-cut(P),.06),low(P)*.8,.08); q=P-k; ph=np.arctan2(q[:,0],q[:,2]); return d+.013*np.abs(np.sin(ph*15))*ss(.12,.5,np.linalg.norm(q,axis=1))
+        d=smax(smax(b(P),-cut(P),.06),low(P)*.8,.08); d=d if top is None else smax(d,P[:,1]-top,.04); q=P-k; ph=np.arctan2(q[:,0],q[:,2]); return d+.013*np.abs(np.sin(ph*15))*ss(.12,.5,np.linalg.norm(q,axis=1))
     M.add('dome',W(f),hcol(L,hair),'hair',G((-1.25*X,-1.0,-1.25)),G((1.25*X,1.15,1.2)),res,tris,gloss=.45,j='head',aor=.05,uv=lambda V:(lambda q:np.c_[np.abs(np.arctan2(q[:,0],q[:,2]))*1.1,np.linalg.norm(q,axis=1)*.35])(L(V)-k)); return U(.05,b,h['f'])
 def locks(M,h,items,hair,j='head',name='locks',of=None,n=14,m=10,ao=True):
     """items: (points,width,thickness,face or None,profile)"""

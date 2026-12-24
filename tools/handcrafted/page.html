@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
-<title>Kizuna</title>
-<meta name="description" content="Kizuna: Spirit Samurai, a handcrafted spirit samurai RPG by Prisinisim.">
+<title>Kizuna: Spirits of Komori</title>
+<meta name="description" content="Kizuna: Spirits of Komori, a handcrafted spirit samurai RPG by Prisinisim.">
 <meta name="theme-color" content="#1b1720">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png">
@@ -60,14 +60,104 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 #shot p{margin:0;color:#fff3dc;font-size:15px;text-align:center}
 #shot div{display:flex;gap:12px;flex:none}
 #shot button{padding:12px 24px;font:inherit;font-size:18px;color:#fff8ea;background:#e0452f;border:3px solid #5d3a20;border-radius:16px;box-shadow:0 4px 0 #5d3a20;touch-action:manipulation}
-#shot button.b{background:#8a6845}
+#shot button.b,#slip button.b{background:#8a6845}
+#slip{position:fixed;inset:0;display:none;align-items:center;justify-content:center;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 12px);background:#2a181099;touch-action:manipulation}
+#slip.on{display:flex}
+#slip form{box-sizing:border-box;width:min(100%,460px);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:11px;margin:0;padding:18px 18px 20px;border-radius:24px;background:#fff6e2;border:3px solid #5d3a20;box-shadow:0 5px 0 #5d3a2066}
+#slip h2{margin:0;font-size:21px}
+#slip p{margin:0;font-weight:500;font-size:15px;line-height:1.35}
+#slip textarea{box-sizing:border-box;width:100%;height:128px;padding:10px 12px;border:2px solid #c9a877;border-radius:14px;background:#fffdf6;color:#4a2f1c;font:500 16px/1.3 ui-monospace,monospace;overflow-wrap:anywhere;resize:none;touch-action:pan-y;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+#slip div{display:flex;flex-wrap:wrap;gap:10px}
+#slip button{flex:1 1 auto;padding:12px 16px;font:inherit;font-size:17px;color:#fff8ea;background:#e0452f;border:3px solid #5d3a20;border-radius:16px;box-shadow:0 4px 0 #5d3a20;touch-action:manipulation}
+@media(max-height:480px){#slip textarea{height:64px}#slip form{gap:8px;padding:12px 16px 14px}}
 </style>
 <!--SOUND-->
+<script>
+// The songs and the air of a place, played by the page. One file per song, fetched when it is
+// first needed. The browser unpacks it off the main thread, so the game never waits for it.
+(function () {
+	const LEN = {title:88.4211,calm:62.6087,village:73.8462,town:66.2069,route:61.9355,deep:77.8378,dojo:60,battle:51.8919,boss:48,ending:84,birds:26,crickets:16,rain:12,embers:14}, V = '@M@';
+	const raw = {}, ready = {}, order = [], left = {}, live = {};
+	let ctx = null, out = null, song = '', air = '', loud = 0, near = 0, all = 1, held = 0;
+	const isAir = function (n) { return LEN[n] < 40; };
+	function open() {
+		if (ctx) return true;
+		const A = window.AudioContext || window.webkitAudioContext;
+		if (!A) return false;
+		try { ctx = new A(); out = ctx.createGain(); out.connect(ctx.destination); } catch (e) { ctx = null; }
+		return !!ctx;
+	}
+	function bytes(n) {
+		if (!raw[n]) raw[n] = fetch('music/' + n + '.mp3?v=' + V).then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(function (e) { delete raw[n]; throw e; });
+		return raw[n];
+	}
+	// Unpacked at 32 kHz: a third less memory on a phone, and nothing in these songs is higher.
+	function unpack(b) {
+		const O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+		let c = ctx;
+		try { if (O) c = new O(1, 1, 32000); } catch (e) { c = ctx; }
+		return new Promise(function (ok, no) { const p = c.decodeAudioData(b.slice(0), ok, no); if (p && p.catch) p.catch(no); });
+	}
+	// Two songs at most stay unpacked: this one and the last.
+	function buffer(n) {
+		const i = order.indexOf(n);
+		if (i >= 0) order.splice(i, 1);
+		order.push(n);
+		for (const kind of [true, false]) {
+			const mine = order.filter(function (x) { return isAir(x) === kind; });
+			while (mine.length > 2) { const x = mine.shift(); delete ready[x]; order.splice(order.indexOf(x), 1); }
+		}
+		if (!ready[n]) { ready[n] = bytes(n).then(unpack); ready[n].catch(function () { delete ready[n]; }); }
+		return ready[n];
+	}
+	const want = function (n) { return n === song ? loud : n === air ? near * all : 0; };
+	function fade(d, to, secs) {
+		const t = ctx.currentTime;
+		d.g.gain.cancelScheduledValues(t);
+		d.g.gain.setTargetAtTime(to, t, secs / 3);
+	}
+	function drop(n, secs) {
+		const d = live[n];
+		if (!d) return;
+		delete live[n];
+		fade(d, 0, secs);
+		if (!isAir(n)) left[n] = { at: (d.from + ctx.currentTime - d.t) % LEN[n], when: Date.now() };
+		try { d.s.stop(ctx.currentTime + secs * 2.5); } catch (e) { /* already over */ }
+	}
+	function start(n, tries) {
+		if (!n || !LEN[n] || !open()) return;
+		if (live[n]) { fade(live[n], want(n), 0.8); return; }
+		buffer(n).then(function (b) {
+			if ((n !== song && n !== air) || live[n]) return;
+			// A place's song goes on from where a fight broke in on it. A fight's song always starts at the top.
+			const was = left[n], from = was && n !== 'battle' && n !== 'boss' && Date.now() - was.when < 120000 ? was.at : 0;
+			const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + 0.02;
+			s.buffer = b; s.loop = true; s.loopStart = 0.05; s.loopEnd = 0.05 + LEN[n];
+			g.gain.value = 0;
+			s.connect(g); g.connect(out);
+			s.start(t, 0.1 + Math.min(from, LEN[n] - 0.2));
+			live[n] = { s: s, g: g, t: t, from: from };
+			fade(live[n], want(n), isAir(n) ? 2 : from ? 1.2 : 0.12);
+		}).catch(function () {      // no connection just now: the game goes on, and it asks again
+			if (tries < 6) setTimeout(function () { if (n === song || n === air) start(n, tries + 1); }, 3000 * (tries + 1));
+		});
+	}
+	window.kzSound = {
+		song: function (n) { if (n === song) return; const was = song; song = n; if (was && ctx) drop(was, n === 'battle' || n === 'boss' ? 0.35 : 1.2); start(n, 0); },
+		air: function (n, v) { const was = air; air = n; near = v; if (was && was !== n && ctx) drop(was, 2.5); if (n && live[n]) fade(live[n], want(n), 0.8); else start(n, 0); },
+		levels: function (m, s) { loud = m; all = s; for (const n in live) fade(live[n], want(n), 0.15); },
+		duck: function (secs) { const d = live[song]; if (!d) return; clearTimeout(held); fade(d, loud * 0.35, 0.12); held = setTimeout(function () { if (live[song]) fade(live[song], loud, 0.9); }, secs * 1000); },
+		soon: function (list) { for (const n of list) bytes(n).catch(function () { /* asked again when it's needed */ }); },
+		state: function () { return { song: song, air: air, live: Object.keys(live).map(function (n) { return [n, +live[n].g.gain.value.toFixed(3)]; }), kept: order.slice(), ctx: ctx && ctx.state, out: out, ctx_: ctx }; }
+	};
+}());
+</script>
 </head>
 <body>
 <canvas id="canvas"></canvas>
 <div id="spin"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#fff6e2"/><circle cx="32" cy="32" r="26" fill="none" stroke="#5d3a20" stroke-opacity=".16" stroke-width="6"/><g fill="none" stroke-linecap="round"><path d="M48.7 12.1A26 26 0 1 1 19.0 9.5" stroke="#a3261c" stroke-width="7.5"/><path d="M48.7 12.1A26 26 0 1 1 19.0 9.5" stroke="#ec4b34" stroke-width="5"/><path d="M49.4 12.7A26 26 0 1 1 19.0 9.5" stroke="#ffb199" stroke-width="3.4" stroke-dasharray="1.6 5.2" stroke-linecap="butt"/><g stroke="#a3261c" stroke-width="6"><path transform="rotate(0 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(90 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(180 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(270 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/></g><g stroke="#ec4b34" stroke-width="3.6"><path transform="rotate(0 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(90 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(180 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(270 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/></g></g><circle cx="32" cy="32" r="3.6" fill="#ffc84a" stroke="#8a5210" stroke-width="1.3"/><circle cx="22.3" cy="7.9" r="5.6" fill="#ffc84a" stroke="#8a5210" stroke-width="1.6"/></svg></div>
 <div id="shot" role="dialog" aria-label="Your photo"><img alt="Your photo"><p></p><div><button type="button">Save</button><button type="button" class="b">Back</button></div></div>
+<div id="slip" role="dialog" aria-modal="true" aria-labelledby="slipt"><form><h2 id="slipt"></h2><p></p><textarea spellcheck="false" autocapitalize="off" autocomplete="off" aria-labelledby="slipt"></textarea><div><button type="button"></button><button type="button" class="b"></button><button type="button" class="b">Back</button></div></form></div>
 <div id="status">
 	<div id="rays"></div><div id="sun"></div>
 	<div class="hang" style="left:max(-6vw,calc(50% - 420px));--s:clamp(104px,17vw,190px);--k:.40;width:var(--s);height:17vh"><svg viewBox="0 0 160 84" width="160"><path d="M30 78a22 22 0 0 1 0-44 30 30 0 0 1 56-14 26 26 0 0 1 42 20 19 19 0 0 1 2 38z" fill="#fffdf6" stroke="#e9c9a4" stroke-width="2.5"/><path d="M50 60a13 13 0 1 1 13-13M96 62a11 11 0 1 1 11-11" fill="none" stroke="#f0b48f" stroke-width="3.4" stroke-linecap="round"/></svg></div>
@@ -92,7 +182,7 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 // Loading screen. Counts real bytes, picks a dropped download up where it stopped,
 // keeps moving while the engine starts, and says what went wrong if it can't.
 (function () {
-	const SIZE = { 'index.wasm': @WASM@, 'index.pck': @PCK@ }, VERSION = '@V@', ALL = SIZE['index.wasm'] + SIZE['index.pck'];
+	const SIZE = { 'index.wasm': @WASM@, 'index.pck': @PCK@ }, VERSION = '@V@', REST = @REST@, REST_V = '@RV@', ALL = SIZE['index.wasm'] + SIZE['index.pck'];
 	const el = function (id) { return document.getElementById(id); }, box = el('box'), st = el('status');
 	const got = { 'index.wasm': 0, 'index.pck': 0 }, plain = window.fetch.bind(window);
 	let step = 'download', over = false, shown = 0, moved = Date.now(), began = Date.now(), problem = '';
@@ -154,6 +244,7 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 			el('pct').textContent = 'Almost there';
 			hint('');
 			mark(died + 1);
+			if (window.kzSound) kzSound.soon(['title']);
 		}
 	}
 
@@ -218,13 +309,62 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 		}
 	}, 1000);
 
+	// The second half: every place beyond Komori. It comes while you play the first, and the game asks how far it is
+	// (window.kzRest, 0 to 1). A dropped connection is picked up where it stopped, for as long as it takes.
+	window.kzRest = 0;
+	let resting = false;
+	window.kzRestGo = async function () {
+		if (resting) return;
+		resting = true;
+		window.kzRest = 0;
+		const all = new Uint8Array(REST);
+		let at = 0, tries = 0;
+		while (at < REST) {
+			const ctl = new AbortController();
+			let quiet = 0, skip = at;
+			const alive = function () { clearTimeout(quiet); quiet = setTimeout(function () { ctl.abort(); }, 25000); };
+			try {
+				alive();
+				const r = await plain('rest.pck?v=' + REST_V, { signal: ctl.signal });
+				if (!r.ok) throw new Error('rest.pck answered ' + r.status);
+				const rd = r.body.getReader();
+				for (;;) {
+					const x = await rd.read();
+					alive();
+					if (x.done) break;
+					let b = x.value;
+					if (skip >= b.length) { skip -= b.length; continue; }
+					if (skip) { b = b.subarray(skip); skip = 0; }
+					if (at + b.length > REST) throw new Error('rest.pck is too long');
+					all.set(b, at);
+					at += b.length;
+					tries = 0;
+					window.kzRest = Math.min(0.99, at / REST);
+				}
+				if (at < REST) throw new Error('rest.pck ended early');
+			} catch (e) {
+				if (at >= REST) at = 0;
+				tries++;
+				await new Promise(function (f) { setTimeout(f, Math.min(8000, 700 * tries)); });
+			}
+			clearTimeout(quiet);
+		}
+		window.kzEngine.copyToFS('/tmp/rest.pck', all.buffer);
+		window.kzRest = 1;
+		resting = false;
+	};
+
 	// Called by the game once its first pictures are up, and around each place it builds.
 	window.kzReady = function () {
 		if (over) return;
 		step = 'play';
 		clearInterval(watch);
 		setTimeout(function () { mark(0); }, 8000);
+		setTimeout(function () { if (window.kzSound) kzSound.soon(['calm', 'village', 'battle', 'birds']); }, 3000);
+		// ask the browser not to clear the saves when it runs short of room (Firefox would put a question on the screen, so not there)
+		try { if (navigator.storage && navigator.storage.persist && !/firefox/i.test(navigator.userAgent)) navigator.storage.persist().catch(function () {}); } catch (e) { /* as before, then */ }
 		st.classList.add('gone');
+		if (REST) window.kzRestGo();
 		setTimeout(function () { if (!over) st.style.display = 'none'; }, 700);
 	};
 	window.kzSpin = function (on) { el('spin').style.display = on ? 'block' : 'none'; };
@@ -256,6 +396,45 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 		window.addEventListener('keydown', keys, true);
 		s.classList.add('on'); b[0].focus({ preventScroll: true });
 	};
+	// The backup code, in an ordinary text box where copy and paste work as they do anywhere.
+	// The game asks for the answer: undefined while you are at it, '' for "back", or the code you brought.
+	window.kzCode = function (way, code) {
+		const s = el('slip'), t = s.querySelector('textarea'), say = s.querySelector('p'), b = s.querySelectorAll('button'), out = way === 'out';
+		window.kzCodeBack = undefined;
+		s.querySelector('h2').textContent = out ? 'Your backup code' : 'Bring a journey back';
+		say.textContent = out ? 'Copy it into your notes, or send it to yourself. It holds this journey as it is now.' : 'Paste your whole backup code here.';
+		t.value = code; t.readOnly = out;
+		t.oninput = function () { say.textContent = 'Now bring it back.'; };
+		b[0].textContent = out ? 'Copy' : 'Bring it back';
+		b[1].textContent = out ? 'Save as a file' : 'Open a file';
+		const shut = function (v) { s.classList.remove('on'); window.removeEventListener('keydown', keys, true); window.removeEventListener('keyup', keys, true); t.blur(); window.kzCodeBack = v; el('canvas').focus(); };
+		const byHand = function () { t.focus(); t.select(); say.textContent = 'Everything is marked. Now pick Copy in the menu of your device.'; };
+		const copied = function () { say.textContent = 'Copied. Paste it somewhere safe.'; b[0].textContent = 'Copied'; };
+		b[0].onclick = function () {
+			if (!out) { if (t.value.trim()) shut(t.value); else say.textContent = 'The box is still empty. Paste your code first.'; return; }
+			try { navigator.clipboard.writeText(code).then(copied, old); } catch (e) { old(); }
+			function old() { t.focus(); t.setSelectionRange(0, code.length); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* by hand, then */ } if (ok) copied(); else byHand(); }
+		};
+		b[1].onclick = function () {
+			if (out) {
+				const f = new Blob([code], { type: 'text/plain' }), name = 'kizuna-backup.txt';
+				let file = null;
+				try { file = new File([f], name, { type: 'text/plain' }); if (!(matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] }))) file = null; } catch (e) { file = null; }
+				if (file) { navigator.share({ files: [file] }).catch(function (e) { if (e && e.name !== 'AbortError') byHand(); }); return; }
+				const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); say.textContent = 'Saved to your downloads.';
+				return;
+			}
+			const i = document.createElement('input'); i.type = 'file'; i.accept = '.txt,text/plain';
+			i.onchange = function () { const f = i.files[0]; if (!f || f.size > 400000) return; f.text().then(function (x) { t.value = x.trim(); say.textContent = 'The code is in. Now bring it back.'; }); };
+			i.click();
+		};
+		b[2].onclick = function () { shut(''); };
+		s.querySelector('form').onsubmit = function (e) { e.preventDefault(); };
+		const keys = function (e) { e.stopPropagation(); if (e.type === 'keydown' && e.key === 'Escape') { e.preventDefault(); shut(''); } };
+		window.addEventListener('keydown', keys, true); window.addEventListener('keyup', keys, true);
+		s.classList.add('on');
+		if (out) b[0].focus({ preventScroll: true }); else if (!matchMedia('(pointer:coarse)').matches) t.focus();
+	};
 	window.kzFail = function (e) {
 		const why = e && e.message ? e.message : String(e || 'unknown');
 		stop('The game couldn\'t start', 'Try again. If it happens twice, send Prisinisim the small text below.', why);
@@ -273,6 +452,7 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 	const missing = Engine.getMissingFeatures({ threads: false });
 	if (missing.length) { window.kzFail('This browser is missing ' + missing.join(', ')); return; }
 	const engine = new Engine({ args: window.kzArgs, canvasResizePolicy: 2, executable: 'index', experimentalVK: false, fileSizes: { 'index.pck': @PCK@, 'index.wasm': @WASM@ }, focusCanvas: true, gdextensionLibs: [] });
+	window.kzEngine = engine;
 	engine.startGame().then(function () { setTimeout(window.kzReady, 15000); }, window.kzFail);
 }());
 </script>

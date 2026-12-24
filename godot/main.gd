@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # Puts the picture together: the 3D stage fills the window, the cards and buttons lie
 # over it, and keys, mouse and fingers are passed on. Works tall on a phone and wide on a desk.
 extends Node2D
@@ -29,6 +29,7 @@ var arena: Node3D
 var showing := ""
 var soft := []            # two small copies of the picture, for glow and soft edges
 var post: ShaderMaterial
+var post_light: ShaderMaterial   # colors only, for the Smooth picture
 var toned := ""
 var crop := 1.0
 var scale3 := 1.0         # 3D dots per window dot
@@ -47,6 +48,7 @@ var veil := 0.0
 var veil_n := 0           # frames since the card went up, 0 when there is none
 var veil_since := 0
 var veil_name := ""
+var veil_note := ""       # instead of "Loading..."
 var heavy := true         # building takes long enough here to need the card
 var built_at := 0
 var drawn := 0
@@ -125,6 +127,8 @@ func _soften() -> void:
 		from = v.get_texture()
 	post = ShaderMaterial.new()
 	post.shader = load("res://shaders/post.gdshader")
+	post_light = ShaderMaterial.new()
+	post_light.shader = load("res://shaders/post_light.gdshader")
 	post.set_shader_parameter("near_t", soft[0].v.get_texture())
 	post.set_shader_parameter("wide_t", soft[1].v.get_texture())
 
@@ -142,11 +146,13 @@ const TONES := {
 }
 func _tone(size: Vector2i) -> void:
 	var on: bool = ui.quality > 0 and not lite
-	view.material = post if on else null
+	var now: ShaderMaterial = post if on else post_light
+	if view.material != now:
+		view.material = now
+		toned = ""
 	for k in soft: k.v.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
-	if not on: return
 	var a := Vector2i(maxi(size.x / 4, 2), maxi(size.y / 4, 2))
-	if soft[0].v.size != a:
+	if on and soft[0].v.size != a:
 		var b := Vector2i(maxi(size.x / 10, 2), maxi(size.y / 10, 2))
 		soft[0].v.size = a
 		soft[1].v.size = b
@@ -159,32 +165,32 @@ func _tone(size: Vector2i) -> void:
 		var t: Dictionary = TONES.get(Look.tones[0], TONES.day).duplicate()
 		var t2: Dictionary = TONES.get(Look.tones[1], TONES.day)
 		for n in t: t[n] = lerp(lerp(t[n], t2[n], Look.tones[2]), TONES[Look.tones[3]][n], Look.tones[4] * 0.8)
-		for n in t: post.set_shader_parameter(n, t[n])
-		post.set_shader_parameter("focus", Vector2(0.17, 0.13) if showing == "world" and Look.now != "room" else Vector2(0.10, 0.10))
+		for n in t: now.set_shader_parameter(n, t[n])
+		now.set_shader_parameter("focus", Vector2(0.17, 0.13) if showing == "world" and Look.now != "room" else Vector2(0.10, 0.10))
 		if showing != "world":
-			post.set_shader_parameter("rays", 0.0)
-			post.set_shader_parameter("glow", t.glow * 0.40)
-		post.set_shader_parameter("punch", (0.12 if Look.now == "room" else 0.30) if showing == "world" else 0.30)
-		post.set_shader_parameter("corner", 0.13)
+			now.set_shader_parameter("rays", 0.0)
+			now.set_shader_parameter("glow", t.glow * 0.40)
+		now.set_shader_parameter("punch", (0.12 if Look.now == "room" else 0.30) if showing == "world" else 0.30)
+		now.set_shader_parameter("corner", 0.13)
 		if game.photo.on:
 			var ph: float = 0.30 if Look.now != "room" else 0.12
 			match game.photo.word("film"):
 				"Dreamy":
-					post.set_shader_parameter("focus", Vector2(0.40, 0.24))
-					post.set_shader_parameter("glow", t.glow + 0.55)
-					post.set_shader_parameter("punch", 0.06)
+					now.set_shader_parameter("focus", Vector2(0.40, 0.24))
+					now.set_shader_parameter("glow", t.glow + 0.55)
+					now.set_shader_parameter("punch", 0.06)
 				"Golden":
-					post.set_shader_parameter("warm", t.warm * Vector3(1.10, 1.01, 0.80))
-					post.set_shader_parameter("cool", t.cool * Vector3(1.06, 0.98, 0.92))
-					post.set_shader_parameter("punch", ph * 0.7)
-					post.set_shader_parameter("corner", 0.26)
+					now.set_shader_parameter("warm", t.warm * Vector3(1.10, 1.01, 0.80))
+					now.set_shader_parameter("cool", t.cool * Vector3(1.06, 0.98, 0.92))
+					now.set_shader_parameter("punch", ph * 0.7)
+					now.set_shader_parameter("corner", 0.26)
 				"Ink":
-					post.set_shader_parameter("rich", 0.0)
-					post.set_shader_parameter("warm", Vector3(1.05, 1.0, 0.90))
-					post.set_shader_parameter("cool", Vector3(1.0, 0.98, 0.95))
-					post.set_shader_parameter("punch", 0.75)
-					post.set_shader_parameter("corner", 0.30)
-	if showing == "world": post.set_shader_parameter("drift", Vector2(w3d.cam.position.x * 0.7, 0.0))
+					now.set_shader_parameter("rich", 0.0)
+					now.set_shader_parameter("warm", Vector3(1.05, 1.0, 0.90))
+					now.set_shader_parameter("cool", Vector3(1.0, 0.98, 0.95))
+					now.set_shader_parameter("punch", 0.75)
+					now.set_shader_parameter("corner", 0.30)
+	if on and showing == "world": post.set_shader_parameter("drift", Vector2(w3d.cam.position.x * 0.7, 0.0))
 
 
 # Room for a phone's notch and home bar.

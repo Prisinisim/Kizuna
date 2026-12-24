@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # The 3D view of the world: a tilted camera over handmade-looking land, with the
 # people and spirits walking through it. The rules stay on the grid in game.gd;
 # this node only shows them.

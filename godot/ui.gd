@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # Everything flat: the cards, buttons, bars and words over the 3D picture, and the fingers,
 # mouse and keys that press them. Sizes are in points; S is how many screen pixels a point has.
 extends Node2D
@@ -1014,6 +1014,9 @@ func draw_row(m: Dictionary, i: int, row: Dictionary, r: Rect2, live: bool) -> v
 	var right := r.end.x - 14.0
 	if row.has("who"):
 		face(row.who, Vector2(x + 22, cy), 54.0, row.get("dim", false), row.get("form", ""))
+		x += 52.0
+	elif row.has("face"):
+		face(row.face, Vector2(x + 22, cy), 54.0, false, row.get("form", ""))
 		x += 52.0
 	elif row.has("item"):
 		if "+" in row.item: sword(row.item, Vector2(x + 22, cy), 58)
@@ -2135,6 +2138,7 @@ func draw_title() -> void:
 	var lx := (W - lw) / 2.0 if not wide else W * 0.06
 	var bob := sin(clock * 1.2) * 2.0
 	draw_texture_rect(logo, Rect2(Vector2(lx, ly + bob) * S, Vector2(lw, lh) * S), false, col(Color.WHITE))
+	tx("Spirits of Komori", Vector2(lx + lw / 2.0, ly + bob + lh * 1.07), lw * 0.083, CREAM, 1, tf, lw * 0.0125)
 	if game.menus.is_empty() and game.TITLE.items.is_empty():
 		var t := "Tap to start" if touch else "Press any key or click"
 		var w := tw(t, 21) + 70.0
@@ -2196,6 +2200,15 @@ func draw_spar() -> void:
 
 
 func draw_popup() -> void:
+	var since: int = game.frame - game.kept
+	if since < 90 and game.mode == "world" and game.menus.is_empty() and game.tb == null:   # your place was kept
+		A = clampf(since / 12.0, 0, 1) * clampf((90 - since) / 24.0, 0, 1)
+		var sw := tw("Saved", 13.0) + 40.0
+		var sr := Rect2((W - sw) / 2.0, top + (118.0 if H > W else 10.0), sw, 27)
+		np("panel_s", sr)
+		pic("i_check", Vector2(sr.position.x + 16, sr.get_center().y), 14, Color("#4c9a34"))
+		tx("Saved", Vector2(sr.position.x + 27, sr.get_center().y + 4.5), 13.0, INK)
+		A = 1.0
 	var p = game.popup
 	if p == null: return
 	if game.frame > p.until or game.mode != "world":
@@ -2235,7 +2248,7 @@ func draw_ending() -> void:
 			i += 1
 		tx("The five rings shine again", c + Vector2(0, -52), 19, CREAM, 1, tf, 2.0)
 		var y := 0.0
-		for l in ["Kizuna: Spirit Samurai", "A game by Prisinisim", "Story, art, music and code", "Prisinisim"]:
+		for l in ["Kizuna: Spirits of Komori", "A game by Prisinisim", "Story, art, music and code", "Prisinisim"]:
 			tx(l, c + Vector2(0, y), 17 if y > 0 else 21, GOLD if y == 0 else CREAM, 1, tf, 1.8)
 			y += 30.0
 		tx("Thank you for playing", c + Vector2(0, 160), 20, GOLD, 1, tf, 2.0)
@@ -2272,7 +2285,7 @@ func draw_veil() -> void:
 	var c := Vector2(W / 2.0, H * 0.45)
 	var name: String = main.veil_name if main.veil_name != "" else "Get ready!"
 	tx(name.capitalize() if name == name.to_upper() else name, c, 30, CREAM, 1, tf, 3.0)
-	tx("Loading...", c + Vector2(0, 34), 17, GOLD, 1, tf, 1.8)
+	tx(main.veil_note if main.veil_note != "" else "Loading...", c + Vector2(0, 34), 17, GOLD, 1, tf, 1.8)
 	if not OS.has_feature("web"):
 		for i in 8: draw_circle((c + Vector2(0, 86) + Vector2.from_angle(i * TAU / 8.0) * 20.0) * S, 4.0 * S, Color(CREAM, v * (0.2 + 0.8 * fposmod(i / 8.0 - clock, 1.0))))
 	A = 1.0

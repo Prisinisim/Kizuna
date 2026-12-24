@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # Rain and mist in the air, for the land and for a fight. The pictures move by themselves; this only places them.
 class_name Sky3D
 extends Node3D

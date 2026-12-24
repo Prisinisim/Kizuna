@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # Spirit tracks: seven shy spirits the Blight never found. Each leaves prints that begin by the road and
 # show themselves a few steps at a time. The shape says who it is, the colour says which way its tale leans,
 # and the den at the end is only lived in at the hours that spirit likes.

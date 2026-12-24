@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/faces.png-09b55ab3bbc00f397187e3d19670f941.ct
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.88
+compress/lossy_quality=0.9
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0

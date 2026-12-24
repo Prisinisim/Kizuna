@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # The last calm day: a few minutes with Kaito before the night of the Blight. You race to the
 # field, share rice balls, spar with wooden swords, light the lanterns and sit by the water.
 # Nothing is saved until the night is over, so an older journey stays safe while this plays.
@@ -453,7 +453,7 @@ func _shore() -> void:
 	kaito.pose = ""
 	eye = null
 	close_to = 0.0
-	g.bgm("village")
+	g.bgm("calm")
 	await g.wait(24)
 	g.busy = false
 

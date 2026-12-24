@@ -1520,7 +1520,7 @@ const DATA = {
      "name": "RING SHRINE ISLE",
      "from": 0,
      "wild": "",
-     "music": "village"
+     "music": "deep"
     },
     {
      "name": "BAMBOO GROVE",
@@ -2185,7 +2185,7 @@ const DATA = {
      "name": "ASH HOLLOW",
      "from": 0,
      "wild": "route",
-     "music": "route"
+     "music": "deep"
     }
    ],
    "roam": [
@@ -2577,7 +2577,7 @@ const DATA = {
      "name": "MOSSY QUARRY",
      "from": 0,
      "wild": "grove",
-     "music": "route"
+     "music": "deep"
     }
    ],
    "roam": [
@@ -2948,7 +2948,7 @@ const DATA = {
      "name": "KAPPA POND",
      "from": 0,
      "wild": "grove",
-     "music": "route"
+     "music": "deep"
     }
    ],
    "roam": [
@@ -13804,7 +13804,7 @@ const DATA = {
      "name": "LILY ISLES",
      "from": 0,
      "wild": "isle",
-     "music": "route"
+     "music": "deep"
     }
    ],
    "roam": [
@@ -14288,7 +14288,7 @@ const DATA = {
      "name": "CLOUD SHELF",
      "from": 0,
      "wild": "shelf",
-     "music": "route"
+     "music": "deep"
     }
    ],
    "roam": [
@@ -14668,7 +14668,7 @@ const DATA = {
      "name": "MOONLIT GLADE",
      "from": 0,
      "wild": "glade",
-     "music": "route"
+     "music": "deep"
     }
    ],
    "roam": [

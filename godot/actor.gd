@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # One person or spirit standing in the 3D world: its model, its soft fur, its shadow and how it moves.
 class_name Actor
 extends Node3D

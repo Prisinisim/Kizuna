@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # You: the pieces, colours and extras you can put together for your own samurai.
 # A look is a small dictionary of names, kept with the saved game.
 class_name Hero

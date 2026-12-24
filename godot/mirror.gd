@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # Pictures of you as you look now: the round portrait in the menus, and the walk on the loading page.
 # The world stands still for the few frames this takes, since the light is moved for it.
 extends Node

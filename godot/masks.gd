@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # Spirit masks: a spirit that trusts you enough carves its own face for you. Wear the kite to glide
 # over gaps, the kappa to swim, the moon rabbit to see trails and sleeping spirits nobody else can.
 extends RefCounted

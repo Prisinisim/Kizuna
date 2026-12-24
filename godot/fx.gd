@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # Sparks, flames, drops, petals and smoke: one cheap batch of little pictures that always face you.
 class_name Fx
 extends MeshInstance3D

@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # The rules and the story. Everything runs as coroutines that wait on the
 # 60 per second "tick" signal; world3d.gd, battle3d.gd and ui.gd show it.
 extends Node
@@ -8,7 +8,6 @@ signal tick
 var hold := false         # the clock waits while a new place is being built
 
 const Data = preload("res://data.gd")
-const SAVE_PATH := "user://kizuna_save2.json"
 const SETTINGS_PATH := "user://kizuna_settings.json"
 const DIRS := {"up": Vector2i(0, -1), "down": Vector2i(0, 1), "left": Vector2i(-1, 0), "right": Vector2i(1, 0)}
 const OPPOSITE := {"up": "down", "down": "up", "left": "right", "right": "left"}
@@ -72,6 +71,9 @@ var day               # what time it is, and who is out
 var weather           # clear, rain or mist
 var calm              # the last calm day, before the Blight
 var skip_calm := false # go straight to the night
+var later             # the second half of the download
+var saves             # your journeys, and the code to carry one
+var kept := -999       # when your place was last kept without asking
 var tracks            # prints that lead to hidden spirits
 var ending = null      # a full-screen card: "chapter1" or "credits"
 var music_level := 7
@@ -99,6 +101,8 @@ func _ready() -> void:
 	photo.g = self
 	maker = load("res://maker.gd").new()
 	maker.g = self
+	saves = load("res://saves.gd").new(self)
+	later = load("res://later.gd").new(self)
 	_load_settings()
 	snd = preload("res://sound.gd").new()
 	add_child(snd)
@@ -127,6 +131,7 @@ func set_held(b: String, on: bool) -> void:
 func _physics_process(_delta: float) -> void:
 	if hold: return
 	frame += 1
+	if G.has("played") and mode in ["world", "battle", "forge"]: G.played += _delta
 	pressed = queued
 	queued = {}
 	if flash > 0:
@@ -432,25 +437,20 @@ func new_game() -> void:
 		"area": D.start_area,
 		"player": {"x": int(D.intro_start.x), "y": int(D.intro_start.y), "facing": D.intro_start.facing},
 		"party": [], "storage": [], "bag": D.start_items.duplicate(true), "gear": [], "equip": {},
-		"mon": int(D.start_mon), "sam": {"hp": 1}, "flags": fresh_flags(false), "masks": [], "mask": "", "hour": 6.4,
+		"mon": int(D.start_mon), "sam": {"hp": 1}, "flags": fresh_flags(false), "masks": [], "mask": "", "hour": 6.4, "played": 0.0,
 	}
 
 
 func save_game() -> bool:
 	G.player = {"x": player.x, "y": player.y, "facing": player.facing}
 	G.area = world.area
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f == null:
-		return false
-	f.store_string(JSON.stringify(G))
-	f.close()
-	return true
+	G.saved = Time.get_unix_time_from_system()
+	return saves.write(saves.slot, G)
 
 
 # The look you last saved, for the title picture.
 func peek_look() -> Dictionary:
-	var v = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	return Hero.clean(v.get("look") if v is Dictionary else null)
+	return Hero.clean(saves.peek(saves.latest()).get("look") if has_save() else null)
 
 
 func _wear(look: Dictionary) -> void:
@@ -459,7 +459,7 @@ func _wear(look: Dictionary) -> void:
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	return saves.latest() >= 0
 
 
 func _fix_spirit(s: Dictionary) -> void:
@@ -469,16 +469,13 @@ func _fix_spirit(s: Dictionary) -> void:
 	tales.fix(s)
 
 
-func load_game() -> bool:
-	if not has_save():
+func load_game(i := -1) -> bool:
+	if i < 0: i = saves.slot if saves.has(saves.slot) else saves.latest()
+	if i < 0: return false
+	var parsed: Dictionary = saves.read(i)
+	if parsed.is_empty():
 		return false
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if f == null:
-		return false
-	var parsed = JSON.parse_string(f.get_as_text())
-	f.close()
-	if not (parsed is Dictionary) or not parsed.has("party") or parsed.party.is_empty():
-		return false
+	saves.slot = i
 	G = parsed
 	G.look = Hero.clean(G.get("look"))
 	G.player.x = int(G.player.x)
@@ -532,6 +529,7 @@ func load_game() -> bool:
 				G.equip[GR(g).slot] = g
 	blades.fix_save()
 	masks.fix_save()
+	G.played = float(G.get("played", 0.0))
 	tracks.fix_save()
 	return true
 
@@ -576,14 +574,14 @@ func setup_world() -> void:
 		if not key.begins_with(pre):
 			continue
 		var parts: PackedStringArray = key.trim_prefix(pre).split(",")
-		world.map[int(parts[1])][int(parts[0])] = TID.chest_open
+		if parts.size() == 2 and in_map(int(parts[0]), int(parts[1])): world.map[int(parts[1])][int(parts[0])] = TID.chest_open
 	for key in G.flags.cleared:
 		if not key.begins_with(pre):
 			continue
 		var parts: PackedStringArray = key.trim_prefix(pre).split(",")
 		var cx := int(parts[0])
-		var cy := int(parts[1])
-		world.map[cy][cx] = _under(cx, cy)
+		var cy := int(parts[-1])
+		if in_map(cx, cy): world.map[cy][cx] = _under(cx, cy)
 	for n in world.npcs:
 		if G.flags.guardians.has(n.id):
 			n.hidden = true
@@ -639,6 +637,9 @@ func walkable(x: int, y: int) -> bool:
 		return false
 	var t := tile_at(x, y)
 	return (not (t in D.solid) or masks.opens(t)) and npc_at(x, y) == null and not tracks.den_at(x, y)
+
+
+func in_map(x: int, y: int) -> bool: return x >= 0 and y >= 0 and y < world.map.size() and x < world.map[y].size()
 
 
 func region_info(y: int) -> Dictionary:
@@ -788,6 +789,7 @@ func world_loop() -> void:
 			if not rn.hidden:
 				await roam_battle(rn)
 			continue
+		if saves.due or frame % 5400 == 0: saves.quietly()
 		if is_pressed("start"):
 			await pause_menu()
 			continue
@@ -1205,6 +1207,7 @@ func change_area(to: String, x: int, y: int, facing: String) -> void:
 		await tick
 	fade = 0.0
 	popup = {"text": region, "start": frame, "until": frame + 150}
+	saves.due = true
 	await masks.fly_in()
 	busy = false
 	await trainer_check()
@@ -1408,7 +1411,7 @@ func master_event(n: Dictionary) -> void:
 		return
 	await say([n.name + ": You walked in with your spirits at your side, not behind you. Good.",
 		n.name + ": Show me what that bond is worth!"])
-	var res := await battle({"team": make_team(M.team), "kind": "duel", "name": n.name, "trainer": true})
+	var res := await battle({"team": make_team(M.team), "kind": "duel", "name": n.name, "trainer": true, "song": "boss"})
 	if res != "win":
 		return
 	G.flags.crests[M.town] = true
@@ -1760,7 +1763,7 @@ func finale() -> void:
 		await say(["KAITO: Wait! You found all five?",
 			"KAITO: The Blight told me whoever holds every ring holds every spirit.",
 			"KAITO: Hand them over!"])
-		var res := await battle({"team": make_team(D.kaito_final), "kind": "duel", "name": "KAITO", "trainer": true})
+		var res := await battle({"team": make_team(D.kaito_final), "kind": "duel", "name": "KAITO", "trainer": true, "song": "boss"})
 		if res != "win":
 			busy = false
 			return
@@ -1795,7 +1798,7 @@ func finale() -> void:
 	k2.hidden = true
 	G.flags.story_done = true
 	G.flags.respawn = [world.area, player.x, player.y]
-	bgm("village")
+	bgm("ending")
 	ending = "credits"
 	await wait(60)
 	await wait_press(["a", "b", "start"])
@@ -1866,6 +1869,9 @@ func pause_menu() -> void:
 		elif c == 3:
 			if save_game():
 				await say("Your journey was recorded.")
+				if not G.flags.has("told_backup"):
+					G.flags.told_backup = true
+					await say("Phones and browsers sometimes clear what a page has kept. For a spare, open Options and make a backup code.")
 			else:
 				await say("Saving is not available here.")
 		elif c == 4:
@@ -2115,13 +2121,13 @@ func options_menu() -> void:
 		m.rows = [{"t": "Music", "i": "note", "c": "blue", "v": music_level}, {"t": "Sound", "i": "sound", "c": "gold", "v": sound_level},
 			{"t": "Text speed", "i": "talk", "c": "red", "right": "Fast" if fast_text else "Normal"},
 			{"t": "Picture", "i": "flame", "c": "wind", "right": ["Smooth", "Balanced", "Best"][ui.quality]},
-			{"t": "Done", "i": "check", "c": "sky"}]
+			{"t": "Backup code", "i": "book", "c": "gold", "right": ">"}, {"t": "Done", "i": "check", "c": "sky"}]
 		m.items = m.rows
 		await tick
 		var before: int = m.cur
 		if is_pressed("up") and m.cur > 0:
 			m.cur -= 1
-		if is_pressed("down") and m.cur < 4:
+		if is_pressed("down") and m.cur < 5:
 			m.cur += 1
 		if m.cur != before:
 			sfx("blip")
@@ -2131,7 +2137,7 @@ func options_menu() -> void:
 			step = -1
 		elif is_pressed("right"):
 			step = 1
-		elif is_pressed("a") and m.cur < 4:
+		elif is_pressed("a") and m.cur < 5:
 			step = 1
 			tap = true
 		if m.pick >= 0:
@@ -2144,12 +2150,17 @@ func options_menu() -> void:
 				snd.set_levels(music_level, sound_level)
 				sfx("blip")
 				_save_settings()
-			elif m.cur == 4:
+			elif m.cur == 5:
 				sfx("select")
 				break
 			else:
 				step = 1
 				tap = true
+		if tap and m.cur == 4:
+			sfx("select")
+			await saves.menu()
+			m.born = frame
+			continue
 		if step != 0 and m.cur < 4:
 			if m.cur == 0:
 				music_level = clampi(music_level + step, 0, 10) if not tap else (music_level + 1) % 11
@@ -2162,7 +2173,7 @@ func options_menu() -> void:
 			snd.set_levels(music_level, sound_level)
 			sfx("blip")
 			_save_settings()
-		if is_pressed("b") or (is_pressed("a") and m.cur == 4):
+		if is_pressed("b") or (is_pressed("a") and m.cur == 5):
 			sfx("select")
 			break
 	menus.erase(m)
@@ -2456,7 +2467,7 @@ func base_damage(lv: int, atk: float, power: int, def: float) -> float:
 
 func battle_intro() -> void:
 	sfx("encounter")
-	bgm("battle")
+	bgm(B.song)
 	for i in 3:
 		flash = 6
 		await wait(6)
@@ -2509,7 +2520,7 @@ func battle(opts: Dictionary) -> String:
 	B = {
 		"enemy": opts.enemy, "kind": kind, "party": G.party, "me": first,
 		"blighted": (kind != "duel" and not (kind == "wild" and G.flags.story_done)) or opts.enemy.id in ["kurohebi", "magatsu"],
-		"calm": false, "team": team, "foe_i": 0, "name": opts.get("name", ""), "trainer": opts.get("trainer", false),
+		"calm": false, "team": team, "foe_i": 0, "song": opts.get("song", "boss" if kind == "boss" else "battle"), "name": opts.get("name", ""), "trainer": opts.get("trainer", false),
 		"foe_stage": {"atk": 0, "def": 0}, "me_stage": {"atk": 0, "def": 0},
 		"foe_x": 170.0, "me_x": -50.0, "sam_x": -40.0, "show_foe": true, "show_me": false, "show_sam": false,
 		"hud_foe": false, "hud_me": false, "foe_hp": float(opts.enemy.hp), "me_hp": float(G.party[first].hp),
@@ -2572,11 +2583,12 @@ func battle(opts: Dictionary) -> String:
 		fade = (i + 1) / 16.0
 		await tick
 	B = null
+	saves.due = true
 	mode = "world" if prev_mode == "battle" else prev_mode
 	if not world.is_empty() and kind != "intro":
 		bgm(region_music())
 	else:
-		bgm("village")
+		bgm("calm")
 	for i in 16:
 		fade = 1.0 - (i + 1) / 16.0
 		await tick
@@ -2781,17 +2793,21 @@ func cast(id: String, ring: String, from: String, to: String) -> void:
 	B[from + "_act"] = "strike" if id == "kizuna" else "cast"
 	await wait(14)
 	B.fx = {"id": id, "ring": ring, "from": from, "to": to, "start": frame, "len": 26 if id != "kizuna" else 34}
-	sfx("select")
+	sfx("whoosh")
 	await wait(B.fx.len)
 	B.fx = null
+	lands_as = "blade" if id == "kizuna" else ("ink" if id.begins_with("blight") else ring)
 
+
+var lands_as := "hit"      # what the next blow sounds like: a blade, or the element of the technique
 
 func blink(key: String, big: bool) -> void:
 	B[key] = true
 	B[key.trim_suffix("_blink") + "_act"] = "hurt"
 	if big:
 		B.shake = 20
-	sfx("hit")
+	sfx(lands_as)
+	lands_as = "hit"
 	for i in 24:
 		if B.shake > 0:
 			B.shake -= 1
@@ -2899,6 +2915,7 @@ func sam_strike() -> void:
 		return
 	await say("You slash with " + (blades.name_of(blades.worn()) if blades.worn() != "" else "your blade") + "!")
 	await lunge("sam")
+	lands_as = "blade"
 	var cut: Dictionary = blades.cut()
 	var dmg: float = strike_power() * (0.9 + randf() * 0.2) * cut.m
 	await hit_foe(max(1, int(round(dmg))), cut.big)
@@ -2959,6 +2976,7 @@ func foe_attack(stance: String) -> void:
 		if stance == "counter":
 			await say("You read the attack and counter!")
 			await lunge("sam")
+			lands_as = "blade"
 			await hit_foe(max(1, int(round(dmg * 0.6 + strike_power() * 1.5) * blades.counter_mul())), true)
 			tales.countered(lured)
 			await add_bond(25)
@@ -3288,7 +3306,7 @@ func learn_move(s: Dictionary, mid: String) -> void:
 
 # ------------------------------------------------------------------ title and intro
 func title_screen() -> String:
-	bgm("village")
+	bgm("title")
 	mode = "title"
 	for i in 20:
 		fade = 1.0 - (i + 1) / 20.0
@@ -3307,13 +3325,20 @@ func title_screen() -> String:
 		if pick == "Options":
 			await options_menu()
 			continue
+		if pick == "Continue":
+			var on: int = await saves.pick("Which journey?")
+			if on < 0: continue
+			saves.slot = on
 		if pick == "New game" and has_save():
-			if not await yes_no("Start over? Your saved journey will be replaced once the first night is over.", "Start over", "Go back"):
-				continue
+			var room: int = await saves.room()
+			if room < 0: continue
 			await say("Start with the calm day before, or with the night itself?", true)
-			var from := await choose(["The day before", "The night itself"], {"rows": [{"t": "The day before", "i": "sun"}, {"t": "The night itself", "i": "moon"}], "cols": 2, "cancel": false})
+			var from: int = await choose(["The day before", "The night itself"], {"rows": [{"t": "The day before", "i": "sun"}, {"t": "The night itself", "i": "moon"}], "cols": 2})
 			tb = null
+			if from < 0: continue
 			skip_calm = from == 1
+			saves.slot = room
+		elif pick == "New game": saves.slot = 0
 		for i in 16:
 			fade = (i + 1) / 16.0
 			await tick
@@ -3411,12 +3436,14 @@ func main_loop() -> void:
 				await calm.play()
 				new_game()
 			skip_calm = false
+			await later.wait()
 			G.flags.cord = true
 			G.flags.told_look = true
 			setup_world()
 			await intro()
 			save_game()
 		else:
+			await later.wait()
 			_wear(G.look)
 			await ui.main.mirror.take()
 			setup_world()

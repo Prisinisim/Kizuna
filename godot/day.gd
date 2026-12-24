@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # The living day: morning, midday, evening and lantern night. It keeps the time, mixes the
 # light for it, and knows which spirits are out. Nothing the story needs waits on the hour.
 extends RefCounted

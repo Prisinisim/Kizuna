@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # Living tales: each spirit grows from how you fight beside it. Guard and it becomes a guardian,
 # strike and it becomes a wildfire, counter and it becomes a trickster.
 extends RefCounted

@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # The weather: clear skies, rain and mist. It comes and goes by itself as you walk. Rain makes water
 # techniques strong and brings water spirits onto every road; mist draws out the shy ones, even by day.
 extends RefCounted
@@ -108,7 +108,19 @@ func ease(dt: float) -> void:
 		damp = move_toward(damp, 1.0 if rain > 0.3 else 0.0, dt / (9.0 if rain > 0.3 else 38.0))
 		if before > 0.5 and rain <= 0.5 and here != "mist": bow = 1.0
 		bow = move_toward(bow, 0.0, dt / 60.0)
-	g.snd.rain(rain if on else (1.0 if state().k == "rain" and g.mode != "title" and g.world.get("indoor", false) else 0.0), on)
+	air(on)
+
+
+# What you hear of the place: rain (softly on the roof while you are inside), birds by day,
+# crickets by night, and the burning shrine on the night it all began.
+func air(on: bool) -> void:
+	var inside: bool = g.world.get("indoor", false)
+	if g.mode in ["title", "forge"] or g.world.is_empty() or g.ending != null or g.calm.away: g.snd.air("", 0.0)
+	elif g.night: g.snd.air("embers", 1.0 if g.mode == "world" else 0.5)
+	elif inside: g.snd.air("rain" if state().k == "rain" else "", 0.3)
+	elif on and rain > 0.02: g.snd.air("rain", rain)
+	elif g.mode != "world": g.snd.air("", 0.0)
+	else: g.snd.air("crickets" if g.day.dark() > 0.5 or str(g.G.get("area", "")) == "hotaru_glade" else "birds", 0.45 if mist > 0.5 else 1.0)
 
 
 # What the picture needs: how wet, how hard it rains, how thick the mist.

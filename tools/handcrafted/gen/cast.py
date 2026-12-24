@@ -166,7 +166,7 @@ def _(M):
 def _(M):
     body(M,coat='#4f8a5a',coat2='#2f5f40',trim='#e9dfc4',pant='#6a5138',obi='#d9a441',rope=False,sword=False,guard=False,crest=None,rolled=True,strap='#5a4630',skin='#e2a57e',tabi=None)
     h=hd_(M,iris='fisher',hair='#4a4650',browc='#4a4650',brow=.06,browy=.0,mouth=.07,mw=.15,age=.5,cheek=1.05,nose=.95,eye=(.365,-.185,.185,.200,.180),**SKT)
-    locks(M,h,sides(-.40,.15,True)+nape(.55),'#4a4650'); beard(M,h,'#4a4650',ln=.30,wide=.95); straw_hat(M,h); 
+    dome(M,h,'#4a4650',front=.60,res=70,tris=1500,top=0.74); locks(M,h,sides(-.40,.15,True)+nape(.55),'#4a4650'); beard(M,h,'#4a4650',ln=.30,wide=.95); straw_hat(M,h); 
     k=held(M,-1); M.raw('rod',swp([k+A(0,-.20,.10),k,k+A(.0,.42,-.16),k+A(0,.86,-.26)],.0085,.0085,12,up=(1,0,0),seg=6,prof=(1.3,1.1,.8,.4)),'#b98a4a','wood',gloss=.3,j='foreR'); return h
 @person('sailor')
 def _(M):
@@ -177,7 +177,7 @@ def _(M):
 def _(M):
     body(M,coat='#3f5a8a',coat2='#283d66',trim='#e9e2d0',pant='#3a3444',obi='#8a5a34',rope=False,sword=True,guard=True,crest='crestw',strap='#26222e',wide=1.05)
     h=hd_(M,iris='guard',hair=BLK,brow=.066,browy=-.02,browt=.03,mouth=-.02,mw=.11,cheek=1.0,chin=1.08,eye=(.365,-.185,.190,.205,.190),**SK2)
-    locks(M,h,sides(-.36,.15,True)+nape(.5),BLK); straw_hat(M,h,R=1.36,H=.46,y=.585,col='#3a3040',band='#d8362e',flat_=True,rim='#d99a35',tip=False)
+    dome(M,h,BLK,front=.60,res=70,tris=1500,top=0.66); locks(M,h,sides(-.36,.15,True)+nape(.5),BLK); straw_hat(M,h,R=1.36,H=.46,y=.585,col='#3a3040',band='#d8362e',flat_=True,rim='#d99a35',tip=False)
     t,j=staff(M,'#6a3a26',1.42); M.raw('spear',swp([t,t+A(0,.03,0),t+A(0,.09,0),t+A(0,.19,0)],.024,.006,8,up=(0,0,1),prof=(.35,1,.9,.04),seg=6),'#eef3f7','metal',gloss=.75,j=j,emis=.05); M.add('tassel',U(.01,ell(t+A(0,-.02,0),(.022,.030,.022)),ell(t+A(0,-.055,0),(.030,.035,.030))),'#d8362e','cloth',t-.12,t+.08,28,220,j=j); return h
 @person('ronin')
 def _(M):
@@ -198,7 +198,7 @@ def _(M):
 def _(M):
     body(M,coat='#c98a3a',coat2='#96601e',trim='#f4e6c4',pant='#4a5a44',obi='#4a5a44',rope=False,guard=False,sword=False,crest=None,strap='#6a4a2c',rolled=True,belly=.3)
     h=hd_(M,iris='ronin',hair=BRN,brow=.05,browy=.02,mouth=.10,mw=.17,cheek=1.08,**SK2)
-    locks(M,h,sides(-.36,.16)+nape(.5),BRN); straw_hat(M,h,R=1.30,H=.55,y=.625,band='#4a5a44')
+    dome(M,h,BRN,front=.60,res=70,tris=1500,top=0.69); locks(M,h,sides(-.36,.16)+nape(.5),BRN); straw_hat(M,h,R=1.30,H=.55,y=.625,band='#4a5a44')
     M.add('pack',U(.02,box((0,.66,-.200),(.115,.115,.062),.03),cap((-.13,.80,-.200),(.13,.80,-.200),.040)),lambda V,N:lerp(np.tile(srgb('#7a5a3a'),(len(V),1)),srgb('#c8503a'),ss(.765,.770,V[:,1])),'cloth',(-.2,.5,-.3),(.2,.88,-.1),56,700,j='torso'); staff(M,'#a9793e',1.02); grin(M,h,.17,.15); return h
 def stu(coat,coat2,obi,girl):
     def f(M):

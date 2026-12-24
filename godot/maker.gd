@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # The mirror: choose how you look, before a new journey or any time from the menu.
 # Every choice shows on you at once; fingers, mouse and keys all reach everything.
 extends RefCounted

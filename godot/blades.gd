@@ -1,4 +1,4 @@
-# Kizuna - Spirit Samurai. (c) 2026 Prisinisim. All rights reserved.
+# Kizuna: Spirits of Komori. (c) 2026 Prisinisim. All rights reserved.
 # Paired blades: any two spirits can be forged into one sword that only that pair makes.
 # Seven of the pairs are legends, forged from spirits that were once bosses.
 extends RefCounted
@@ -458,7 +458,7 @@ func legend_strike() -> void:
 	for i in length:
 		if i in [length * 6 / 11, length * 8 / 11]:
 			g.flash = 5
-			g.sfx("hit")
+			g.sfx("blade")
 		await g.tick
 	g.B.fx = null
 	g.B.legend = null
@@ -611,7 +611,7 @@ func pairing() -> void:
 			var cost := price(id)
 			if not missing(id).is_empty() or g.G.mon < cost:
 				m.nope = g.frame
-				g.sfx("hit")
+				g.sfx("bump")
 				continue
 			g.menus.erase(m)
 			g.G.mon -= cost
@@ -662,7 +662,7 @@ func scene(id: String) -> void:
 		F.spark = g.frame
 		F.hit = i + 1
 		g.flash = 5 if grade == 2 else 2
-		g.sfx("chest" if grade == 2 else "hit")
+		g.sfx("chest" if grade == 2 else "blade")
 		await g.wait(48)
 	F.phase = "born"
 	F.start = g.frame
