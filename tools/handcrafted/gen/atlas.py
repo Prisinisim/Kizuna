@@ -60,6 +60,7 @@ cell('kizuna'); c.drawRect(skia.Rect(-128,-96,128,96),P('#fbf3df')); c.save(); c
 for q in([(-44,-88),(-72,-56),(-42,-50)],[(-24,-68),(-70,-14),(-20,-20)],[(-32,-36),(-16,-8)],[(-48,-16),(-48,80)],[(-68,14),(-84,52)],[(-30,12),(-14,46)],[(22,-76),(35,-46)],[(78,-80),(61,-46)],[(14,-30),(84,-32)],[(2,14),(94,11)],[(48,-90),(48,88)]):
     pa=skia.Path(); pa.moveTo(*q[0]); [pa.lineTo(*z) for z in q[1:]]; k=P('#2a1c1c',w=13); k.setStrokeJoin(skia.Paint.kRound_Join); c.drawPath(pa,k)
 c.restore(); c.restore()
+eye('ash','#66707e',r=(76,78),scl='#fffaf4',scl2='#c9bfc6'); eye('night','#3a3448',light='#8a7aa8',r=(76,78),scl='#fffaf4',scl2='#c9bfc6')
 def out(p): S.makeImageSnapshot().save(p)
 if __name__=='__main__':
     d=os.path.join(HERE,'../proj/art'); os.makedirs(d,exist_ok=True); out(d+'/atlas.png'); print(CELL)

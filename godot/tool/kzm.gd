@@ -32,7 +32,7 @@ static func load_raw(path: String) -> ArrayMesh:
 		var q := o + i * 4
 		var r := q + n * 4
 		c0[i] = (b[q + 2] / 16) * 262144 + (b[q] >> 2) * 4096 + (b[q + 1] >> 2) * 64 + (b[q + 3] >> 2)
-		c1[i] = b[r] * 256 + b[r + 1]
+		c1[i] = (b[r + 2] * 256 + b[r]) * 256 + b[r + 1]
 	a[Mesh.ARRAY_CUSTOM0] = c0
 	a[Mesh.ARRAY_CUSTOM1] = c1
 	o += n * 8

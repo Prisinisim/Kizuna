@@ -71,6 +71,7 @@ func _ready() -> void:
 	swords = load("res://art/swords.webp")
 	sword_at = JSON.parse_string(FileAccess.get_file_as_string("res://art/swords.json"))
 	mpics = load("res://art/masks.webp")
+	lpics = load("res://art/look.webp")
 	tf = load("res://font/title.ttf")
 	bf = load("res://font/body.ttf")
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -176,6 +177,10 @@ func face(id: String, c: Vector2, d: float, dim := false, form := "") -> void:
 		var q: Array = tface_at[id + "_" + form]
 		var e := d * S * zs
 		draw_texture_rect_region(tfaces, Rect2(P(c) - Vector2(e, e) / 2.0, Vector2(e, e)), Rect2(q[0] * 192.0, q[1] * 192.0, 192.0, 192.0), col(Color(0.55, 0.5, 0.5, 0.75) if dim else Color.WHITE))
+		return
+	if id == "player" and main.mirror.face:
+		var w := d * S * zs
+		draw_texture_rect(main.mirror.face, Rect2(P(c) - Vector2(w, w) / 2.0, Vector2(w, w)), false, col(Color(0.55, 0.5, 0.5, 0.75) if dim else Color.WHITE))
 		return
 	if faces == null or not face_at.has(id):
 		disc("blue" if id == "player" else "red", "sword" if id == "player" else "paw", c, d * 0.44)
@@ -444,6 +449,9 @@ func hot_at(p: Vector2) -> Dictionary:
 
 
 func point_down(idx: int, px: Vector2) -> void:
+	if game.calm.spar != null and game.calm.spar.get("open", false):   # anywhere will do, and at once
+		game.queued["a"] = true
+		return
 	var p := px / S
 	var h := hot_at(p)
 	if h.is_empty():
@@ -481,6 +489,7 @@ func point_move(idx: int, px: Vector2) -> void:
 		var was: Vector2 = q.at
 		q.at = p
 		photo_drag(idx, p - was)
+	elif q.kind == "bg" and game.maker.on: game.maker.turn((p.x - q.at.x) * 0.014)
 	q.at = p
 	if q.o.has("slide") if q.has("o") else false:
 		_slide({"o": q.o, "cb": q.cb}, p)
@@ -731,6 +740,7 @@ func draw_menus() -> void:
 		"title": draw_title_menu(m)
 		"map": draw_map(m)
 		"photo": draw_photo()
+		"maker": draw_maker(m)
 		"book": draw_book(m)
 		"pair": draw_pair(m)
 		"rack": draw_rack(m)
@@ -738,6 +748,145 @@ func draw_menus() -> void:
 			if game.card != null: draw_list(game.card, false)
 			draw_buttons(m)
 		_: draw_list(m, true)
+
+
+# ------------------------------------------------------------------ the mirror
+var lpics: Texture2D
+const LOOKS := {"face": 0, "hair": 6, "outfit": 17, "wear": 21, "mark": 26}   # where each row's pictures start (wear and mark have a "nothing" before the first)
+
+func draw_maker(m: Dictionary) -> void:
+	var M = game.maker
+	var e := 1.0 - pow(1.0 - _age(m), 3.0)
+	if M.cheer: e = glide("maker", 0.0, 9.0)
+	else: bars.maker = e
+	var flat := wide and H < 440.0
+	var pw := (minf(W * 0.53, 480.0) if flat else 384.0) if wide else W - 16.0
+	var inner := pw - 28.0
+	var rows: Array = M.rows()
+	# how the choices stand: colours in one line if they fit, pictures six across
+	var tall := 0.0
+	var geo := []
+	for k in rows:
+		var n: int = Hero.ALL[k].size()
+		var sw: bool = k in Hero.SWATCH
+		var cols := n
+		if sw: cols = n if inner / n >= 36.0 else int(ceil(n / 2.0))
+		else: cols = maxi(n if inner / n >= 54.0 else 6, 6)
+		var cw := minf(inner / cols, 48.0 if sw else 66.0)
+		var ch := minf(cw, 40.0 if sw else (52.0 if flat else 60.0))
+		M.per[k] = cols
+		geo.append([cols, cw, ch, int(ceil(n / float(cols))), sw])
+		tall += 23.0 + ch * geo[-1][3] + 4.0
+	var h := 56.0 + (glide("makerh", tall, 14.0)) + 64.0
+	var r := Rect2(W - pw - 14.0 + (1.0 - e) * (pw + 30.0), clampf((H - h) / 2.0, 10.0, 99.0), pw, h) if wide else Rect2(8.0, H - low + 6.0 - h + (1.0 - e) * (h + 30.0), pw, h)
+	if wide: M.free = Rect2(0.02, 0.17, (W - pw - 14.0) / W - 0.04, 0.78)
+	else: M.free = Rect2(0.03, (top + 62.0) / H, 0.94, (H - low - h - top - 62.0) / H)
+	var foot: float = r.end.y
+	if wide: M.free = Rect2(0.02, (top + 70.0) / H, (W - pw - 14.0) / W - 0.04, (H - top - 70.0 - 26.0) / H)
+	# the words over your head
+	var cx := (W - pw - 14.0) / 2.0 if wide else W / 2.0
+	A = e
+	var room := (W - pw - 40.0) if wide else W - 110.0
+	fit("Who are you?" if M.first else "Your look", Vector2(cx, top + 25.0), 27, room, CREAM, 1, tf, 2.4)
+	fit("You can change this any time from the menu." if M.first else "Changes show everywhere, fights and photos too.", Vector2(cx, top + 48.0), 13.5, room + (60.0 if not wide else 0.0), CREAM, 1, tf, 1.8)
+	if not touch and wide:
+		keycap("Q", Vector2(cx - 62.0, H - low - 4.0))
+		keycap("E", Vector2(cx - 38.0, H - low - 4.0))
+		tx("or drag to turn", Vector2(cx - 22.0, H - low), 13, CREAM, 0, tf, 1.6)
+	if not M.first: round_btn("mkx", "b_back", Vector2(34.0, top + 22.0), 20, func(): m.act = "back")
+	np("panel", r)
+	add_hot("card_maker", r, func(): pass)
+	# tabs
+	var tabw := inner / 4.0
+	for i in 4:
+		var c := Vector2(r.position.x + 14.0 + tabw * (i + 0.5), r.position.y + 29.0)
+		var on: bool = i == M.tab
+		pill("mkt%d" % i, "red" if on else "row", Rect2(c - Vector2(tabw / 2.0 - 3.0, 18.0), Vector2(tabw - 6.0, 36.0)), M.TABS[i][0], "", 15.5, func(): _mk_tab(i), on and M.row == -1 and M.keyed)
+	var y := r.position.y + 56.0
+	for j in rows.size():
+		var k: String = rows[j]
+		var q: Array = geo[j]
+		var here: bool = M.keyed and M.row == j
+		if here: draw_style(Rect2(r.position.x + 8.0, y + 1.0, pw - 16.0, 21.0 + q[2] * q[3] + 3.0), 11.0, Color(1.0, 0.80, 0.36, 0.26 + 0.06 * sin(clock * 5.0)))
+		var tw_ := tx(Hero.TITLES[k], Vector2(r.position.x + 18.0, y + 16.0), 13.5, SUB)
+		tx(Hero.word(game.G.look, k), Vector2(r.position.x + 24.0 + tw_, y + 16.0), 14.5, INK)
+		y += 23.0
+		var all: Array = Hero.ALL[k]
+		var x0: float = r.position.x + 14.0 + (inner - q[1] * q[0]) / 2.0 if not wide or q[1] * q[0] > inner - 20.0 else r.position.x + 14.0
+		x0 = r.position.x + 14.0 + (inner - q[1] * q[0]) / 2.0
+		for i in all.size():
+			var c := Vector2(x0 + q[1] * (i % q[0] + 0.5), y + q[2] * (i / q[0] + 0.5))
+			_mk_choice(k, i, c, q[1], q[2], q[4])
+		y += q[2] * q[3] + 4.0
+	# the two buttons
+	var by := foot - 58.0
+	var bw := (inner - 10.0) / 2.0
+	var at_foot: bool = M.row == rows.size() and M.keyed
+	pill("mks", "gold", Rect2(r.position.x + 14.0, by, bw, 46.0), "Surprise me", "star", 17, func(): m.act = "surprise", at_foot and M.btn == 0)
+	pill("mkd", "red", Rect2(r.position.x + 24.0 + bw, by, bw, 46.0), "That's me!" if M.first else "Done", "check", 18, func(): m.act = "done", at_foot and M.btn == 1)
+	A = 1.0
+
+
+# A picture with round corners.
+func _round_pic(t: Texture2D, r: Rect2, src: Rect2, rad: float) -> void:
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var ts := t.get_size()
+	var inn := r.grow(-rad)
+	for q in 4:
+		var c: Vector2 = [inn.end, Vector2(inn.position.x, inn.end.y), inn.position, Vector2(inn.end.x, inn.position.y)][q]
+		for i in 6:
+			var p := c + Vector2.from_angle((q + i / 5.0) * PI / 2.0) * rad
+			pts.append(p)
+			uvs.append((src.position + (p - r.position) / r.size * src.size) / ts)
+	draw_colored_polygon(pts, col(Color.WHITE), uvs, t)
+
+
+func _mk_tab(i: int) -> void:
+	game.maker.keyed = false
+	game.maker.go_tab(i)
+
+
+func _mk_pick(k: String, i: int) -> void:
+	game.maker.keyed = false
+	game.maker.row = game.maker.rows().find(k)
+	game.maker.pick(k, i)
+
+
+func _mk_choice(k: String, i: int, c: Vector2, w: float, h: float, sw: bool) -> void:
+	var id := "mk_%s%d" % [k, i]
+	var v: Array = Hero.ALL[k][i]
+	var on: bool = game.G.look[k] == v[0]
+	var o := glide(id, 1.0 if on else 0.0, 16.0)
+	begin(id, c)
+	var lit := 0.6 if last_over == id else 0.0
+	if sw:
+		var d := minf(w, h) - 9.0 + o * 3.0
+		if o > 0.02: draw_style(Rect2(c - Vector2.ONE * (d / 2.0 + 3.5), Vector2.ONE * (d + 7.0)), 40.0, Color("#e8a32c", o))
+		draw_style(Rect2(c - Vector2.ONE * (d / 2.0 + 1.5), Vector2.ONE * (d + 3.0)), 40.0, Color("#fffaf0") if o > 0.3 else Color(0.36, 0.22, 0.12, 0.30))
+		var a := Color(v[2])
+		draw_style(Rect2(c - Vector2.ONE * d / 2.0, Vector2.ONE * d), 40.0, a.lightened(0.12 * lit))
+		if k == "eyes":
+			draw_style(Rect2(c - Vector2.ONE * d * 0.22, Vector2.ONE * d * 0.44), 40.0, Color("#1c1418"))
+			draw_style(Rect2(c + Vector2(-d * 0.24, -d * 0.30), Vector2.ONE * d * 0.24), 40.0, Color(1, 1, 1, 0.95))
+		elif k == "cloth":   # the trim, a stripe across the coat
+			draw_style(Rect2(c + Vector2(-d * 0.13, -d * 0.44), Vector2(d * 0.26, d * 0.88)), 9.0, Color(v[3]))
+			draw_style(Rect2(c + Vector2(-d * 0.05, -d * 0.44), Vector2(d * 0.10, d * 0.88)), 3.0, a.darkened(0.25))
+		else: draw_style(Rect2(c + Vector2(-d * 0.27, -d * 0.36), Vector2(d * 0.30, d * 0.20)), 9.0, Color(1, 1, 1, 0.28))
+	else:
+		var box := Rect2(c - Vector2(w, h) / 2.0, Vector2(w, h)).grow(-2.5)
+		if o > 0.02: draw_style(box.grow(2.0), 14.0, Color("#e8a32c", o))
+		draw_style(box, 12.0, Color("#fff6e2").lerp(Color("#ffe9b8"), maxf(o, lit)) if o > 0.3 or lit > 0.0 else Color("#f3e4c6"))
+		var p: int = LOOKS[k] + i
+		if v[0] == "": pic("i_x", c, h * 0.36, Color(0.55, 0.40, 0.28, 0.6))
+		else:
+			var e := P(box.position)
+			var sz := box.size * S * zs
+			var top_ := (1.0 - sz.y / sz.x) * 0.5 if sz.y < sz.x else 0.0
+			var cut := Rect2(p % 8 * 160.0, p / 8 * 160.0 + 160.0 * top_, 160.0, 160.0 * (1.0 - 2.0 * top_)).grow(-1.5)
+			_round_pic(lpics, Rect2(e, sz).grow(-1.5 * S), cut, 10.0 * S * zs)
+	end()
+	add_hot(id, Rect2(c - Vector2(w, h) / 2.0, Vector2(w, h)), _mk_pick.bind(k, i))
 
 
 func _age(m: Dictionary) -> float:
@@ -803,7 +952,7 @@ func draw_list(m: Dictionary, live: bool) -> void:
 	scrim(0.42 * e)
 	A = e
 	var pause: bool = m.kind == "pause"
-	var w := minf(W - 24.0, 440.0)
+	var w := minf(W - 24.0, 590.0 if m.get("cols", 1) == 3 else 440.0)
 	var head := 62.0 if not pause else 128.0
 	var total := 0.0
 	var cols: int = m.get("cols", 1)
@@ -843,6 +992,7 @@ func draw_list(m: Dictionary, live: bool) -> void:
 		if see > 0.35:
 			A = e * clampf((see - 0.45) / 0.4, 0.0, 1.0)
 			var cw := (w - 28 - 7.0 * (cols - 1)) / cols
+			if pause and cols == 2 and i == m.rows.size() - 1 and i % 2 == 0: cw = w - 28.0
 			draw_row(m, i, row, Rect2(r.position.x + 14 + (i % cols) * (cw + 7.0), ry, cw, rh), live)
 		if i % cols == cols - 1: ry += rh + 7.0
 	A = e
@@ -1144,7 +1294,7 @@ func draw_hud() -> void:
 		var cw := clampf(maxf(tw(name_, 17), tw(ob, 13, bf)) + 76.0, 160.0, W - ((150.0 if not wide else 260.0) + (57.0 if not touch and not game.masks.owned().is_empty() else 0.0)))
 		np("panel_s", Rect2(14, y, cw, 62))
 		disc("red", "map", Vector2(40, y + 31), 18)
-		add_hot("map", Rect2(14, y, cw, 62), func(): if world_open(): game.queued["map"] = true)
+		if not game.calm.on: add_hot("map", Rect2(14, y, cw, 62), func(): if world_open(): game.queued["map"] = true)
 		fit(name_, Vector2(66, y + 27), 17, cw - 64)
 		fit(ob, Vector2(66, y + 47), 13, cw - 64, SUB, 0, bf)
 		if game.G.get("party", []).size() > 0:
@@ -1158,15 +1308,15 @@ func draw_hud() -> void:
 			bar(Rect2(r.position + Vector2(36, 22), Vector2(84, 9)), glide("pal", v), hp_col(v))
 			if not game.world.indoor: hour_dial(Vector2(174, y + 93))
 		var bx := W - 38.0
-		round_btn("bag", "b_bag", Vector2(bx, y + 28), 23, func(): if world_open(): game.queued["bag"] = true)
-		round_btn("menu", "b_menu", Vector2(bx - 57, y + 28), 23, func(): if world_open(): game.queued["start"] = true)
+		if not game.calm.on: round_btn("bag", "b_bag", Vector2(bx, y + 28), 23, func(): if world_open(): game.queued["bag"] = true)
+		round_btn("menu", "b_menu", Vector2(bx - (0.0 if game.calm.on else 57.0), y + 28), 23, func(): if world_open(): game.queued["start"] = true)
 		if not touch and not game.masks.owned().is_empty():
 			mask_btn(Vector2(bx - 114, y + 28), 23)
 			tx("F", Vector2(bx - 114, y + 66), 12, CREAM, 1, tf, 1.6)
 		if not touch:
-			tx("B", Vector2(bx, y + 66), 12, CREAM, 1, tf, 1.6)
-			tx("Esc", Vector2(bx - 57, y + 66), 12, CREAM, 1, tf, 1.6)
-			keycap("M", Vector2(14 + cw - 2, y + 4))
+			if not game.calm.on: tx("B", Vector2(bx, y + 66), 12, CREAM, 1, tf, 1.6)
+			tx("Esc", Vector2(bx - (0.0 if game.calm.on else 57.0), y + 66), 12, CREAM, 1, tf, 1.6)
+			if not game.calm.on: keycap("M", Vector2(14 + cw - 2, y + 4))
 		A = 1.0
 	if mark != null:
 		mark.t += dt
@@ -1193,7 +1343,7 @@ func draw_hud() -> void:
 		var c: Vector2i = game.facing_cell()
 		var at: Vector2 = main.from_stage(game.w3d.cell_screen(c.x, c.y)) / S
 		var w := tw(act, 15) + 52.0
-		var r := Rect2(clampf(at.x - w / 2.0, 8, W - w - 8), clampf(at.y - 74.0, 90, H - 60), w, 32)
+		var r := Rect2(clampf(at.x - w / 2.0, 8, W - w - 8), clampf(at.y + (16.0 if game.player.facing == "down" else -74.0), 90, H - 60), w, 32)
 		np("panel_s", r)
 		keycap("Z", r.position + Vector2(19, 16))
 		tx(act, r.position + Vector2(35, 21.5), 15)
@@ -2013,6 +2163,38 @@ func draw_title_menu(m: Dictionary) -> void:
 	A = 1.0
 
 
+var last_card := ""
+
+
+# The practice bout: a ring closes on a circle between the two of you.
+func draw_spar() -> void:
+	var s = game.calm.spar
+	if s == null: return
+	var c: Vector2 = on_ground(game.calm.RING.x - 0.94, game.calm.RING.y, 0.62)
+	var r0 := 40.0 if wide else 34.0
+	for i in game.calm.SWINGS:
+		var q := Vector2(c.x + (i - 2) * 21.0, c.y - r0 * 3.35)
+		draw_circle(q * S, 7.0 * S, col(DARK))
+		draw_circle(q * S, 5.0 * S, col(RED if i < s.n or (i == s.n and not s.get("open", false)) else CREAM))
+	if s.get("open", false):
+		var k := clampf(1.0 - s.t / float(s.long), 0.0, 1.0)
+		var near: bool = absi(s.t - s.long) <= 13
+		var inn := Color("#ffd257") if near else CREAM
+		draw_arc(c * S, r0 * S, 0, TAU, 56, col(DARK), 10.0 * S, true)
+		draw_arc(c * S, r0 * S, 0, TAU, 56, col(inn), 5.5 * S, true)
+		var r := r0 * (1.0 + 2.1 * k)
+		A = clampf(s.t / 10.0, 0.0, 1.0)
+		draw_arc(c * S, r * S, 0, TAU, 72, col(DARK), 8.0 * S, true)
+		draw_arc(c * S, r * S, 0, TAU, 72, col(RED), 4.5 * S, true)
+		A = 1.0
+		if near: tx("Now!", c + Vector2(0, 7), 21, CREAM, 1, tf, 3.0)
+	elif game.frame - s.at < 44:
+		var a: float = (game.frame - s.at) / 44.0
+		A = 1.0 - a * a * a
+		tx(s.word, c - Vector2(0, 26.0 + 26.0 * a), 31.0, Color("#ffd257") if s.good else CREAM, 1, tf, 3.4)
+	A = 1.0
+
+
 func draw_popup() -> void:
 	var p = game.popup
 	if p == null: return
@@ -2133,6 +2315,7 @@ func _draw() -> void:
 			draw_legend()
 		"title": draw_title()
 		"forge": draw_forge()
+	draw_spar()
 	draw_popup()
 	if game.menus.is_empty() or game.menus[-1].kind != "buttons":
 		draw_menus()
@@ -2155,5 +2338,12 @@ func _draw() -> void:
 	draw_wipe()
 	if game.fade > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, Vector2(W, H) * S), Color(0.10, 0.06, 0.05, game.fade))
+	if game.calm.card_a > 0.0 and game.calm.card != "" or game.calm.card_a > 0.0 and last_card != "":
+		if game.calm.card != "": last_card = game.calm.card
+		A = game.calm.card_a
+		var cs := minf(36.0, 36.0 * (W - 60) / maxf(tw(last_card, 36), 1.0))
+		tx(last_card, Vector2(W / 2.0, H * 0.48), cs, CREAM, 1)
+		pic("i_knot", Vector2(W / 2.0, H * 0.48 + 30.0), 26, RED)
+		A = 1.0
 	draw_veil()
 	hover_moved = false

@@ -92,7 +92,7 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 // Loading screen. Counts real bytes, picks a dropped download up where it stopped,
 // keeps moving while the engine starts, and says what went wrong if it can't.
 (function () {
-	const SIZE = { 'index.wasm': 35376909, 'index.pck': 38982688 }, VERSION = 'c0bcfd597b', ALL = SIZE['index.wasm'] + SIZE['index.pck'];
+	const SIZE = { 'index.wasm': 35376909, 'index.pck': 43522944 }, VERSION = '949060b7e5', ALL = SIZE['index.wasm'] + SIZE['index.pck'];
 	const el = function (id) { return document.getElementById(id); }, box = el('box'), st = el('status');
 	const got = { 'index.wasm': 0, 'index.pck': 0 }, plain = window.fetch.bind(window);
 	let step = 'download', over = false, shown = 0, moved = Date.now(), began = Date.now(), problem = '';
@@ -122,6 +122,8 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 		if (step !== 'start') mark(0);
 	}
 	// The little world shows once its picture is in, and the spirits join the walk one by one.
+	// If you chose your own look, the game left a picture of you walking.
+	try { const you = localStorage.getItem('kizuna_you'); if (you && /^[\w+\/=]+$/.test(you)) document.querySelector('.w i').style.backgroundImage = 'url(data:image/webp;base64,' + you + ')'; } catch (e) { /* the usual walker */ }
 	const cast = document.querySelectorAll('.w'), ball = el('ball'), lit = function () { st.classList.add('lit'); };
 	if (ball.complete) lit(); else ball.addEventListener('load', lit);
 
@@ -270,7 +272,7 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 	if (typeof Engine === 'undefined') { window.kzFail('index.js did not load'); return; }
 	const missing = Engine.getMissingFeatures({ threads: false });
 	if (missing.length) { window.kzFail('This browser is missing ' + missing.join(', ')); return; }
-	const engine = new Engine({ args: window.kzArgs, canvasResizePolicy: 2, executable: 'index', experimentalVK: false, fileSizes: { 'index.pck': 38982688, 'index.wasm': 35376909 }, focusCanvas: true, gdextensionLibs: [] });
+	const engine = new Engine({ args: window.kzArgs, canvasResizePolicy: 2, executable: 'index', experimentalVK: false, fileSizes: { 'index.pck': 43522944, 'index.wasm': 35376909 }, focusCanvas: true, gdextensionLibs: [] });
 	engine.startGame().then(function () { setTimeout(window.kzReady, 15000); }, window.kzFail);
 }());
 </script>

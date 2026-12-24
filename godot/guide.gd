@@ -25,6 +25,7 @@ func _init(game) -> void:
 
 # {text, area, cells: where to stand or go, face: true if you act on it rather than step in it}
 func quest() -> Dictionary:
+	if g.calm.on: return {"text": g.calm.text}
 	var f: Dictionary = g.G.flags
 	var k: String = "%s|%d|%d|%d|%d|%s|%s|%s|%d|%s%s%d" % [g.G.area, g.G.party.size(), f.cleared.size(), f.guardians.size(), f.crests.size(), f.kaito_beaten, f.story_done, f.intro_done, f.shards.size(), f.get("kaito_free", false), f.get("naobi_free", false), g.blades.legends_made()] + str(g.masks.worn())
 	if k != key:

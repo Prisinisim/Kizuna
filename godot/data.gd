@@ -1580,7 +1580,7 @@ const DATA = {
      "facing": "down",
      "text": [
       "HANA: The Blight scares wild spirits. Calm one in battle and it runs back into the grass.",
-      "Keep the food I gave you. Once the Blight is gone, spirits might trust you enough to stay."
+      "Is KOHAKU hungry? Share some food from your BAG. It brings you closer."
      ],
      "texts": [
       [
@@ -16403,7 +16403,7 @@ const DATA = {
   },
   "onigiri": {
    "name": "ONIGIRI",
-   "about": "A rice ball. Offer it to a calmed spirit.",
+   "about": "A rice ball. Share it with a spirit to grow closer.",
    "offer": true,
    "price": 80
   },

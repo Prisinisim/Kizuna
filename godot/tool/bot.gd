@@ -151,6 +151,19 @@ func step() -> void:
 		if style == "keys": await key("start")
 		else: await press(ui.get_viewport_rect().size * 0.5)
 		return
+	if g.calm.on and g.calm.spar != null:
+		var sp = g.calm.spar
+		await once("spar")
+		if sp.get("open", false) and sp.t >= sp.long - 3 + sp.n * 2 - 4:
+			if style == "keys": await key("a")
+			else: await press(ui.get_viewport_rect().size * 0.5)
+			log_("spar %d: %s" % [sp.n, sp.word])
+			await fr(6)
+		else: await fr(1)
+		return
+	if g.mode == "maker":
+		await dress()
+		return
 	if not g.menus.is_empty():
 		await menu(g.menus[-1])
 		return
@@ -186,6 +199,51 @@ func step() -> void:
 		await wander()
 		return
 	await fr(2)
+# In front of the mirror: try things on, look round, then go.
+func dress() -> void:
+	if g.fade > 0.05 or g.maker.cheer or not g.maker.on:
+		await fr(3)
+		return
+	await once("mirror")
+	if style == "keys":
+		for k in ["right", "right", "down", "right", "down", "right", "2", "right", "right", "right", "down", "right", "3", "right", "down", "right", "right", "4", "right", "right"]: await key(k)
+		await once("mirror2")
+		for i in 8:
+			if g.maker.cheer: break
+			await key("a")
+	else:
+		for id in ["mk_skin4", "mk_face2", "mk_eyes5", "mkt1", "mk_hair6", "mk_tone8", "mkt2", "mk_outfit3", "mk_cloth9", "mkt3", "mk_wear2", "mk_mark1"]:
+			if not await press_hot(id): log_("NO BUTTON " + id)
+			await fr(2)
+		if style == "touch": await drag(ui.get_viewport_rect().size * Vector2(0.4, 0.3), ui.get_viewport_rect().size * Vector2(0.6, 0.3))
+		await fr(10)
+		await once("mirror2")
+		await press_hot("mkd")
+	log_("look " + str(g.G.look.values()) + " turned %.2f" % g.maker.yaw)
+	await fr(6)
+func calm_goal() -> Dictionary:
+	var c = g.calm
+	var o := {"area": "komori", "x": 11, "y": 37, "on": true}
+	await_part(c.part)
+	match c.part:
+		"share":
+			for q in g.world.npcs:
+				if q.get("snack", false) and not q.get("hidden", false): return {"area": "komori", "x": int(q.x), "y": int(q.y), "on": false}
+		"ring": o.merge({"x": int(c.RING.x), "y": int(c.RING.y)}, true)
+		"walk": o.merge({"x": 12, "y": 45}, true)
+		"lanterns":
+			for l in c.LANTERNS:
+				if not c.lit.has(l): return {"area": "komori", "x": l.x, "y": l.y, "on": false}
+		"elder":
+			var e: Dictionary = g.npc("elder")
+			return {"area": "komori", "x": int(e.x), "y": int(e.y), "on": false}
+		"shore": o.merge({"x": int(c.SHORE.x) + 1, "y": int(c.SHORE.y)}, true)
+		"home": o.merge({"x": int(c.HOME.x), "y": 48}, true)
+	return o
+func await_part(p: String) -> void:
+	if seen.has("calm " + p): return
+	seen["calm " + p] = true
+	log_("CALM " + p)
 func menu(mm: Dictionary) -> void:
 	if mm.kind == "battle":
 		await fr(3)
@@ -251,6 +309,7 @@ func has_ring(r: String) -> bool:
 		if g.SP(s.id).ring == r and s.hp > 0: return true
 	return false
 func goal() -> Dictionary:
+	if g.calm.on: return calm_goal()
 	var f: Dictionary = g.G.flags
 	if fetch != "":
 		if has_ring(fetch): fetch = ""
@@ -318,7 +377,7 @@ func wander() -> void:
 		done = true
 		return
 	var a: String = g.world.area
-	if hurt() and not g.world.indoor:
+	if hurt() and not g.world.indoor and not g.calm.on:
 		var sh: Variant = shrine_here()
 		if sh != null: gl = {"area": a, "x": sh.x, "y": sh.y, "on": false}
 	await once("area_" + a)

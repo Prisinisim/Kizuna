@@ -40,6 +40,8 @@ var dark := 0.0
 var halo: ShaderMaterial
 var paper: MeshInstance3D # the lantern you carry
 var paper_on := 0.0
+var wicks := {}            # stone lanterns that wait to be lit, on the calm day
+var bits := {}             # small things lying about
 var lmap: Texture2D
 var smap: Texture2D
 var lrect := Rect2()
@@ -132,6 +134,8 @@ func build() -> void:
 	mood = ""
 	halo = null
 	paper = null
+	wicks = {}
+	bits = {}
 	pal = null
 	pal_id = ""
 	trail = []
@@ -148,6 +152,7 @@ func build() -> void:
 		build_land()
 	me = Actor.new().setup("player", 0.86, [0, 6, 8][quality])
 	me.gaze = GAZE
+	if game.G.flags.get("cord", false): me.tie()
 	wears = ""
 	worn_mask = ""
 	sink = 0.0
@@ -208,6 +213,9 @@ func build_land() -> void:
 	for n in data.items:
 		var sq := {}
 		for it in data.items[n]:
+			if n == "toro" and game.calm.on and game.calm.wick(Vector2i(floori(it[0]), floori(it[1]))):
+				_wick(it)
+				continue
 			var key := Vector2i(floori(it[0] / CH), floori(it[1] / CH))
 			if not sq.has(key): sq[key] = [[], []]
 			sq[key][0].append(Transform3D(Basis(Vector3.UP, deg_to_rad(it[2])).scaled(Vector3.ONE * it[3]), Vector3(it[0], 0, it[1])))
@@ -351,6 +359,7 @@ func _halos(items: Dictionary) -> void:
 		elif n == "shrine": at = Vector3(0, 0.75, 0.65); s = 2.4
 		else: continue
 		for it in items[n]:
+			if wicks.has(Vector2i(floori(it[0]), floori(it[1]))): continue
 			xf.append(Transform3D(Basis.from_scale(Vector3.ONE * s * it[3]), Vector3(it[0], 0, it[1]) + Basis(Vector3.UP, deg_to_rad(it[2])) * at * it[3]))
 	if xf.is_empty(): return
 	var mm := MultiMesh.new()
@@ -368,9 +377,67 @@ func _halos(items: Dictionary) -> void:
 	holder.add_child(n)
 
 
+# A stone lantern of its own, dark until someone lights it.
+func _wick(it: Array) -> void:
+	var node := batch(holder, "toro", [Transform3D(Basis(Vector3.UP, deg_to_rad(it[2])).scaled(Vector3.ONE * it[3]), Vector3(it[0], 0, it[1]))], [Color(it[4], it[5], it[6])])
+	var m: ShaderMaterial = node.material_override.duplicate()
+	m.set_shader_parameter("glowk", 1.0)
+	node.material_override = m
+	var aura := MeshInstance3D.new()
+	aura.mesh = QuadMesh.new()
+	var h := ShaderMaterial.new()
+	h.shader = load("res://shaders/halo.gdshader")
+	h.render_priority = 3
+	aura.material_override = h
+	aura.position = Vector3(it[0], 1.08 * it[3], it[1])
+	aura.scale = Vector3.ONE * 2.3
+	holder.add_child(aura)
+	wicks[Vector2i(floori(it[0]), floori(it[1]))] = {"m": m, "h": h, "k": 0.0, "on": false, "p": aura.position}
+
+
+func kindle(c: Vector2i) -> void:
+	if not wicks.has(c): return
+	wicks[c].on = true
+	fx.burst(wicks[c].p, Color(1.0, 0.74, 0.32), 16, 1.6)
+	fx.sparkle(wicks[c].p - Vector3(0, 0.6, 0), Color(1.0, 0.86, 0.5), 10, 0.5)
+
+
+# What only the calm day has: lanterns being lit, and small things to hold out.
+func _calm(dt: float) -> void:
+	for c in wicks:
+		var w: Dictionary = wicks[c]
+		if not w.on or w.k >= 1.0: continue
+		w.k = minf(w.k + dt * 1.1, 1.0)
+		w.h.set_shader_parameter("dark", sin(w.k * PI * 0.5) * (1.0 + 0.6 * sin(w.k * PI)))
+		w.m.set_shader_parameter("glowk", 1.0 + 0.95 * w.k)
+	for k in bits.keys():
+		if not game.calm.things.has(k):
+			bits[k].queue_free()
+			bits.erase(k)
+	for k in game.calm.things:
+		var t: Dictionary = game.calm.things[k]
+		if not bits.has(k):
+			var it := MeshInstance3D.new()
+			it.mesh = Actor.get_mesh(t.n)
+			it.material_override = Look.model_mat()
+			holder.add_child(it)
+			bits[k] = it
+		bits[k].position = t.p + Vector3(0, 0.03 * sin(game.frame * 0.09), 0)
+		bits[k].scale = Vector3.ONE * t.s
+
+
 # After dark you carry a paper lantern on a stick; it lights whoever walks beside you.
 func _lantern(dt: float) -> void:
 	var want: bool = dark > 0.62 and not game.world.indoor and not game.night and sink < 0.3 and me.air < 0.1
+	if game.calm.on:      # a friend carries the light for you
+		var L: Dictionary = game.calm.lamp
+		var a = people.get(L.get("id", ""))
+		if a and not L.hidden:
+			Look.g("key_pos", a.position + Vector3(0, 1.35, 0.25))
+			Look.g("key_fall", 0.36)
+			Look.g("key_col", Vector3(3.0, 1.66, 0.70) * dark * (0.95 + 0.05 * sin(a.t * 7.0) * sin(a.t * 3.1)))
+		else: Look.g("key_col", Vector3.ZERO)
+		return
 	paper_on = move_toward(paper_on, 1.0 if want else 0.0, dt * 1.8)
 	if paper_on <= 0.0:
 		if paper and paper.visible:
@@ -709,6 +776,10 @@ func update_view(dt: float) -> void:
 	me.face(p.facing)
 	if p.look != Vector2.ZERO and p.look_for == p.facing: me.want_yaw = atan2(p.look.x, p.look.y)
 	me.turn = 22.0
+	if game.calm.on:
+		me.pose = game.calm.my_pose
+		me.visible = not game.calm.away
+		if game.calm.my_yaw != null: me.want_yaw = game.calm.my_yaw
 	if game.photo.on: _posing(dt)
 	elif not mates.is_empty() or posing: _unpose()
 	if jump or snap_cam: me.snap()
@@ -746,6 +817,11 @@ func update_view(dt: float) -> void:
 			elif not n.get("stir", false): a.act = "faint"
 			if n.get("stir", false): a.want_yaw = atan2(at.x - a.position.x, at.z - a.position.z)
 		if n.facing in ["up", "down", "left", "right"]: a.face(n.facing)
+		elif n.has("yaw"): a.want_yaw = n.yaw
+		if n.has("pose"): a.pose = n.pose
+		if n.has("act"):
+			a.play(n.act)
+			n.erase("act")
 		if snap_cam: a.snap()
 		if absf(at.x - a.position.x) + absf(at.z - a.position.z) < 16.0: a.animate(dt)
 		if n.bubble:
@@ -755,6 +831,7 @@ func update_view(dt: float) -> void:
 		var now := tile(key.x, key.y)
 		for t in things[key]:
 			things[key][t].visible = t == now
+	if game.calm.on: _calm(dt)
 	_effects(at, dt)
 	_sky(at, dt)
 	_camera(at, dt)
@@ -1189,6 +1266,7 @@ func _backdrop(asp: float, half: float) -> void:
 	back_mat.set_shader_parameter("asp", maxf(asp, 1.0))
 
 
+var calm_eye := Vector3.ZERO
 func _camera(at: Vector3, dt: float) -> void:
 	if game.photo.on:
 		_orbit(at, dt)
@@ -1212,12 +1290,15 @@ func _camera(at: Vector3, dt: float) -> void:
 	if game.tracks.guest != null:   # lean in to see who is coming out
 		var den: Vector2 = game.tracks.guest.p
 		t = t.lerp(Vector3((den.x + at.x) / 2.0, 0.45, (den.y + at.z) / 2.0), smoothstep(0.0, 1.0, game.tracks.close))
+	if game.calm.on and game.calm.eye_k > 0.0:
+		if game.calm.eye != null: calm_eye = game.calm.eye
+		t = t.lerp(calm_eye, smoothstep(0.0, 1.0, game.calm.eye_k))
 	look_at = t if snap_cam else look_at.lerp(t, 1.0 - exp(-dt * 15.0))
 	snap_cam = false
 	shot_from = look_at
 	var a := deg_to_rad(PITCH)
 	var dir := Vector3(0, sin(a), cos(a))
-	dist *= zoom * lerpf(1.0, 0.60, smoothstep(0.0, 1.0, game.tracks.close))
+	dist *= zoom * lerpf(1.0, 0.60, smoothstep(0.0, 1.0, game.tracks.close)) * (1.0 - 0.32 * game.calm.close)
 	cam.position = look_at + dir * dist
 	cam.near = maxf(dist - 14.0, 0.5)
 	cam.far = dist + 40.0

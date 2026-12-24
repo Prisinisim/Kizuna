@@ -21,7 +21,7 @@ vec3 l2s(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, vec3(1e-5)), vec3(0.
 // gloss, glow, kind, wind
 vec4 unpack(float c) { int q = int(c + 0.5); return vec4(float((q >> 12) & 63) / 63.0, float((q >> 6) & 63) / 63.0, float(q >> 18), float(q & 63) / 63.0); }
 void pose(float c, inout vec3 v, inout vec3 n) {
-	int q0 = int(c + 0.5); int j = q0 >> 8; float w = float(q0 & 255) / 255.0;
+	int q0 = int(c + 0.5); int j = (q0 >> 8) & 255; float w = float(q0 & 255) / 255.0;
 	for (int i = 0; i < 5; i++) {
 		vec4 q = normalize(mix(vec4(0.0, 0.0, 0.0, 1.0), jq[j], w));
 		v = jp[j] + qr(q, v - jp[j]); n = qr(q, n);

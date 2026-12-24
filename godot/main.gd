@@ -13,6 +13,7 @@ const KEYMAP = {
 	KEY_Z: "a", KEY_SPACE: "a", KEY_J: "a",
 	KEY_X: "b", KEY_BACKSPACE: "b", KEY_K: "b",
 	KEY_ENTER: "start", KEY_KP_ENTER: "start", KEY_ESCAPE: "start",
+	KEY_Q: "turnl", KEY_E: "turnr",
 	KEY_TAB: "select", KEY_B: "bag", KEY_I: "bag", KEY_M: "map", KEY_F: "mask", KEY_T: "rest", KEY_P: "photo",
 	KEY_1: "k1", KEY_2: "k2", KEY_3: "k3", KEY_4: "k4", KEY_5: "k5", KEY_6: "k6",
 }
@@ -34,6 +35,8 @@ var scale3 := 1.0         # 3D dots per window dot
 var ease_off := 1.0       # drops when the device can't keep up
 var slow := 0.0
 var count := 0
+var mirror               # takes pictures of you: see mirror.gd
+var still := false       # the world waits while it does
 var settle := 60          # frames to ignore after something was built
 const LAWN := Color(0.20, 0.34, 0.14)
 var env: Environment
@@ -85,6 +88,9 @@ func _ready() -> void:
 	game.w3d = w3d
 	stage.add_child(w3d)
 	stage.add_child(arena)
+	mirror = load("res://mirror.gd").new()
+	mirror.main = self
+	add_child(mirror)
 	add_child(ui)
 	add_child(game)
 	lite = "--lite" in OS.get_cmdline_user_args()
@@ -229,10 +235,11 @@ func _process(delta: float) -> void:
 	if drawn < 6:
 		drawn += 1
 		if drawn == 6: _page("kzReady")
+	if still: return
 	if _veiled(dt): return
 	var want := showing
 	if game.mode == "battle" and game.B != null: want = "arena"
-	elif game.mode in ["title", "boot"] or (game.mode == "forge" and game.forge != null): want = "arena"
+	elif game.mode in ["title", "boot", "maker"] or (game.mode == "forge" and game.forge != null): want = "arena"
 	elif game.mode == "world" and not game.world.is_empty(): want = "world"
 	if want != showing:
 		showing = want
@@ -304,7 +311,7 @@ func _built(t0: int) -> void:
 
 
 func _must_build() -> bool:
-	if (game.mode == "battle" and game.B != null) or (game.mode == "forge" and game.forge != null): return arena.wanted() != arena.set_name_
+	if game.mode == "maker" or (game.mode == "battle" and game.B != null) or (game.mode == "forge" and game.forge != null): return arena.wanted() != arena.set_name_
 	if game.mode == "world" and not game.world.is_empty(): return not is_same(w3d.built_for, game.world)
 	return false
 

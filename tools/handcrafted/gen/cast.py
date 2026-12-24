@@ -146,6 +146,11 @@ def _(M):
     body(M,coat='#c23232',coat2='#7e1c28',trim='#2a2430',under='#f4ece0',pant='#2f2a3a',obi='#26222e',cord='#e0a73c',strap='#26222e',tabi='#2f2a3a',crest='crestg',guard=True)
     h=hd_(M,iris='rival',hair='#33262e',tilt=.045,browt=.11,browy=-.05,brow=.052,mouth=.022,mw=.095,cheek=.9,chin=.95,eye=(.365,-.185,.200,.215,.190))
     of=dome(M,h,'#33262e',front=.40,res=70,tris=2400); locks(M,h,bangs(of,SWEEP)+sides(-.66,.17)+nape(.8),'#33262e',of=of); topknot(M,h,'#33262e','#e0a73c','hair',k=(0,.98,-.50),s=1.12); return h
+@person('kaito')   # Kaito before he left: the same clothes and hair, an open face
+def _(M):
+    body(M,coat='#c23232',coat2='#7e1c28',trim='#2a2430',under='#f4ece0',pant='#2f2a3a',obi='#26222e',cord='#e0a73c',strap='#26222e',tabi='#2f2a3a',crest='crestg',guard=False,sword=False)
+    h=hd_(M,iris='rival',hair='#33262e',tilt=.0,browt=-.03,browy=.03,brow=.042,mouth=.10,mw=.15,cheek=1.03,chin=.95,eye=(.365,-.185,.205,.245,.205))
+    of=dome(M,h,'#33262e',front=.40,res=70,tris=2400); locks(M,h,bangs(of,SWEEP)+sides(-.66,.17)+nape(.8),'#33262e',of=of); topknot(M,h,'#33262e','#e0a73c','hair',k=(0,.98,-.50),s=1.12); grin(M,h,.14,.11); return h
 @person('villager')
 def _(M):
     body(M,coat='#f08fa6',coat2='#cc5c7c',trim='#fff3e6',obi='#5fa05a',robe=.85,sleeve=1.8,sword=False,guard=False,crest=None,rope=False,strap='#d8506a')

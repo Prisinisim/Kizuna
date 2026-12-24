@@ -61,16 +61,16 @@ func setup(n: String, scale_to := 0.85, shells := 8) -> Actor:
 	who = n
 	size = scale_to
 	var m := get_mesh(n)
-	if m == null:
-		m = get_mesh("player")
+	if n == "player" or m == null: m = get_mesh(Hero.pieces(Hero.look)[0])
 	body = MeshInstance3D.new()
 	body.mesh = m
 	mat = Look.model_mat()
 	body.material_override = mat
 	body.scale = Vector3.ONE * size
 	add_child(body)
+	if n == "player": restyle()
 	info = m.get_meta("info", {})
-	tall = m.get_aabb().end.y * size
+	tall = (m.get_aabb().end.y if n != "player" else Hero.TALL) * size
 	kind = info.get("kind", "beast" if info.has("sit") else "human")
 	seed_t = randf() * 20.0
 	var js: Array = m.get_meta("joints", [])
@@ -113,6 +113,22 @@ func setup(n: String, scale_to := 0.85, shells := 8) -> Actor:
 	shadow.layers = 2
 	add_child(shadow)
 	return self
+
+
+# You: put on the pieces and colours of your own look.
+var bits := []
+func restyle(look := Hero.look) -> void:
+	for b in bits: b.queue_free()
+	bits = []
+	var ps := Hero.pieces(look)
+	body.mesh = get_mesh(ps[0])
+	for n in ps.slice(1):
+		var mi := MeshInstance3D.new()
+		mi.mesh = get_mesh(n)
+		mi.material_override = mat
+		body.add_child(mi)
+		bits.append(mi)
+	Hero.paint(mat, look)
 
 
 # A spirit whose tale has taken shape: guardian, wildfire or trickster.
@@ -162,6 +178,39 @@ func wield(parts: Array, back := false) -> void:
 	sword = make_sword(parts, smat)
 	body.add_child(sword)
 	hold_sword()
+
+
+# One plain thing in the hand, like a wooden sword; "" to put it away.
+func carry(n: String) -> void:
+	if sword: sword.queue_free()
+	sword = null
+	on_back = false
+	if n == "" or not joints.has("foreR"): return
+	smat = Look.model_mat()
+	var it := MeshInstance3D.new()
+	it.mesh = get_mesh(n)
+	it.material_override = smat
+	sword = it
+	body.add_child(sword)
+	hold_sword()
+
+
+# Half of a red cord around the left wrist.
+var cord: MeshInstance3D
+func tie(on := true) -> Actor:
+	if cord: cord.queue_free()
+	cord = null
+	if not on or not joints.has("foreL"): return self
+	cord = MeshInstance3D.new()
+	cord.mesh = get_mesh("braid")
+	cord.material_override = Look.model_mat()
+	body.add_child(cord)
+	hold_cord()
+	return self
+func hold_cord() -> void:
+	var y := Vector3(0.054, -0.128, 0.043).normalized()
+	var z := (Vector3(0.6, 0.2, 1.0) - y * Vector3(0.6, 0.2, 1.0).dot(y)).normalized()
+	cord.transform = bone("foreL") * Transform3D(Basis(y.cross(z), y, z), Vector3(0.279, 0.483, 0.045))
 
 
 const GRIP := Vector3(-0.292, 0.452, 0.055)
@@ -346,7 +395,7 @@ func animate(dt: float) -> void:
 					"bow":
 						tx += 0.72 * pk; hx += 0.55 * pk; la = lerpf(la, -0.55, pk); ra = lerpf(ra, -0.55, pk); lf = lerpf(lf, -0.35, pk); rf = lerpf(rf, -0.35, pk)
 					"sit":
-						seat = pk; tx -= 0.10 * pk; hx += 0.06 * pk; la = lerpf(la, 0.55, pk); ra = lerpf(ra, 0.55, pk); lz = lerpf(lz, 0.30, pk); rz = lerpf(rz, -0.30, pk)
+						seat = pk; tx -= 0.10 * pk; hx += 0.06 * pk; la = lerpf(la, -0.42, pk); ra = lerpf(ra, -0.42, pk); lz = lerpf(lz, 0.06, pk); rz = lerpf(rz, -0.06, pk); lf = lerpf(lf, -0.55, pk); rf = lerpf(rf, -0.55, pk)
 					"draw":
 						ra = lerpf(ra, -1.15, pk); rf = lerpf(rf, -0.55, pk); rz = lerpf(rz, 0.10, pk); la = lerpf(la, -0.45, pk); lz = lerpf(lz, 0.35, pk); ty -= 0.35 * pk; tx += 0.06 * pk
 			if brolly > 0.0:   # the hand that holds the umbrella rests at the shoulder
@@ -462,6 +511,7 @@ func animate(dt: float) -> void:
 	if fmat: fmat.set_shader_parameter("jq", q)
 	if wmat: wmat.set_shader_parameter("jq", q)
 	if sword: hold_sword()
+	if cord: hold_cord()
 	if mask: hold_mask()
 	if air > 0.0 or sail: hold_sail()
 	if brolly > 0.0 or shade: hold_brolly()

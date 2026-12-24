@@ -23,6 +23,7 @@ var guide               # knows the way: guide.gd
 var tales               # how spirits grow: tales.gd
 var masks               # spirit masks: masks.gd
 var photo               # photo mode: photo.gd
+var maker             # choosing how you look: see maker.gd
 var blades              # swords forged from two spirits: blades.gd
 var forge = null        # the forging scene, while it plays
 var tale_card = null    # a page of a spirit's tale {s, head, big, verse, foot, form, born}
@@ -69,6 +70,8 @@ var TITLE := {"items": [], "cur": 0}
 var night := false     # the intro happens at night
 var day               # what time it is, and who is out
 var weather           # clear, rain or mist
+var calm              # the last calm day, before the Blight
+var skip_calm := false # go straight to the night
 var tracks            # prints that lead to hidden spirits
 var ending = null      # a full-screen card: "chapter1" or "credits"
 var music_level := 7
@@ -91,8 +94,11 @@ func _ready() -> void:
 	day = load("res://day.gd").new(self)
 	weather = load("res://weather.gd").new(self)
 	tracks = load("res://tracks.gd").new(self)
+	calm = load("res://prologue.gd").new(self)
 	photo = load("res://photo.gd").new()
 	photo.g = self
+	maker = load("res://maker.gd").new()
+	maker.g = self
 	_load_settings()
 	snd = preload("res://sound.gd").new()
 	add_child(snd)
@@ -129,9 +135,9 @@ func _physics_process(_delta: float) -> void:
 		player.was = at_px(player)
 		for n in world.npcs:
 			n.was = at_px(n)
-	if mode == "world" and not night and menus.is_empty() and (not busy or day.racing) and roam_hit == null:
+	if mode == "world" and not night and not calm.on and menus.is_empty() and (not busy or day.racing) and roam_hit == null:
 		roam_change()
-	if mode == "world" and not busy and not night and tb == null and menus.is_empty() and ending == null \
+	if mode == "world" and not busy and not night and not calm.on and tb == null and menus.is_empty() and ending == null \
 			and summary == null and fade <= 0.0 and not world.is_empty():
 		roam_update()
 		day.pass_time()
@@ -422,6 +428,7 @@ func fresh_flags(intro_done: bool) -> Dictionary:
 
 func new_game() -> void:
 	G = {
+		"look": Hero.clean(G.get("look")),
 		"area": D.start_area,
 		"player": {"x": int(D.intro_start.x), "y": int(D.intro_start.y), "facing": D.intro_start.facing},
 		"party": [], "storage": [], "bag": D.start_items.duplicate(true), "gear": [], "equip": {},
@@ -438,6 +445,17 @@ func save_game() -> bool:
 	f.store_string(JSON.stringify(G))
 	f.close()
 	return true
+
+
+# The look you last saved, for the title picture.
+func peek_look() -> Dictionary:
+	var v = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	return Hero.clean(v.get("look") if v is Dictionary else null)
+
+
+func _wear(look: Dictionary) -> void:
+	G.look = look
+	maker.show_()
 
 
 func has_save() -> bool:
@@ -462,6 +480,7 @@ func load_game() -> bool:
 	if not (parsed is Dictionary) or not parsed.has("party") or parsed.party.is_empty():
 		return false
 	G = parsed
+	G.look = Hero.clean(G.get("look"))
 	G.player.x = int(G.player.x)
 	G.player.y = int(G.player.y)
 	for s in G.party:
@@ -608,7 +627,7 @@ func tile_at(x: int, y: int) -> int:
 
 func npc_at(x: int, y: int):
 	for n in world.npcs:
-		if n.hidden:
+		if n.hidden or n.get("soft", false):
 			continue
 		if (n.x == x and n.y == y) or (n.has("mv") and n.tx == x and n.ty == y):
 			return n
@@ -616,6 +635,8 @@ func npc_at(x: int, y: int):
 
 
 func walkable(x: int, y: int) -> bool:
+	if calm.on and not calm.inside(x, y):
+		return false
 	var t := tile_at(x, y)
 	return (not (t in D.solid) or masks.opens(t)) and npc_at(x, y) == null and not tracks.den_at(x, y)
 
@@ -1097,6 +1118,10 @@ func action_name() -> String:
 	var at := facing_cell()
 	var fx := at.x
 	var fy := at.y
+	if calm.on:
+		var does = calm.verb(at)
+		if does != null:
+			return does
 	var n = npc_at(fx, fy)
 	var t: String = D.tiles[tile_at(fx, fy)]
 	if n == null and t == "counter":
@@ -1186,6 +1211,9 @@ func change_area(to: String, x: int, y: int, facing: String) -> void:
 
 
 func after_step() -> void:
+	if calm.on:
+		region = region_at(player.y)
+		return
 	var key := "%d,%d" % [player.x, player.y]
 	var wp = world.def.get("warps", {}).get(key)
 	if wp != null:
@@ -1234,6 +1262,8 @@ func interact(cell = null) -> void:
 		var seen := at if npc_at(fx, fy) != null or npc_at(fx + dv.x, fy + dv.y) == null else at + dv
 		player.look = (_mid(seen) - at_px(player)).normalized()
 		player.look_for = player.facing
+	if calm.on and await calm.use(at):
+		return
 	var key := "%d,%d" % [fx, fy]
 	var n = npc_at(fx, fy)
 	if n != null:
@@ -1270,7 +1300,7 @@ func interact(cell = null) -> void:
 	elif t == TID.water:
 		await say("The water is calm and clear.")
 	elif t == TID.lantern:
-		await say("A stone lantern. A small flame flickers inside.")
+		await say("A paper lantern. A small flame flickers inside.")
 	elif tname == "pool":
 		await say("The hot spring steams gently. It smells of minerals.")
 	elif tname == "shelf":
@@ -1806,17 +1836,21 @@ func pause_menu() -> void:
 	var cur := 0
 	goal = []
 	while true:
-		var c := await choose(["TEAM", "MAP", "BAG", "BOOK", "GEAR", "PHOTO", "SAVE", "OPTIONS"], {"kind": "pause", "start": cur, "title": "Menu", "mon": true, "cols": 2, "rows": [
+		var c := await choose(["TEAM", "MAP", "BAG", "BOOK", "GEAR", "LOOK", "PHOTO", "SAVE", "OPTIONS"], {"kind": "pause", "start": cur, "title": "Menu", "mon": true, "cols": 3 if ui.wide else 2, "rows": [
 			{"t": "Team", "i": "team", "c": "red"}, {"t": "Map", "i": "map", "c": "wind"}, {"t": "Bag", "i": "bag", "c": "gold"}, {"t": "Spirit book", "i": "book", "c": "red"},
-			{"t": "Gear", "i": "armor", "c": "blue"}, {"t": "Photo", "i": "cam", "c": "sky"}, {"t": "Save", "i": "check", "c": "wind"}, {"t": "Options", "i": "cog", "c": "earth"}]})
+			{"t": "Gear", "i": "armor", "c": "blue"}, {"t": "Your look", "i": "star", "c": "gold"}, {"t": "Photo", "i": "cam", "c": "sky"}, {"t": "Save", "i": "check", "c": "wind"}, {"t": "Options", "i": "cog", "c": "earth"}]})
 		var at_row := c
 		if c >= 0:
-			c = [0, 6, 1, 7, 2, 5, 3, 4][c]
+			c = [0, 6, 1, 7, 2, 8, 5, 3, 4][c]
 		if c < 0:
 			break
 		if c == 5:
 			card = null
 			await photo.open()
+			return
+		if c == 8:
+			card = null
+			await maker.open()
 			return
 		cur = at_row
 		if c == 0:
@@ -3276,6 +3310,10 @@ func title_screen() -> String:
 		if pick == "New game" and has_save():
 			if not await yes_no("Start over? Your saved journey will be replaced once the first night is over.", "Start over", "Go back"):
 				continue
+			await say("Start with the calm day before, or with the night itself?", true)
+			var from := await choose(["The day before", "The night itself"], {"rows": [{"t": "The day before", "i": "sun"}, {"t": "The night itself", "i": "moon"}], "cols": 2, "cancel": false})
+			tb = null
+			skip_calm = from == 1
 		for i in 16:
 			fade = (i + 1) / 16.0
 			await tick
@@ -3326,7 +3364,7 @@ func intro() -> void:
 		G.bag[k] = int(G.bag.get(k, 0)) + int(D.gift_items[k])
 	sfx("chest")
 	await say(["You got 3 ONIGIRI, 2 INCENSE and 1 MOCHI.",
-		"HANA: Keep them. Once the Blight is gone, calmed spirits may join you for food they like."])
+		"HANA: Share them with KOHAKU when you rest. Open your BAG and pick one.", "HANA: Nothing makes friends faster than eating together."])
 	for i in 30:
 		fade = (i + 1) / 30.0
 		await tick
@@ -3362,14 +3400,25 @@ func _find_feet() -> void:
 func main_loop() -> void:
 	await wait(10)
 	fade = 1.0
+	if has_save(): _wear(peek_look())
 	while true:
 		var choice := await title_screen()
 		if not (choice == "CONTINUE" and load_game()):
 			new_game()
+			_wear(Hero.first())
+			await maker.open(true)
+			if not skip_calm:
+				await calm.play()
+				new_game()
+			skip_calm = false
+			G.flags.cord = true
+			G.flags.told_look = true
 			setup_world()
 			await intro()
 			save_game()
 		else:
+			_wear(G.look)
+			await ui.main.mirror.take()
 			setup_world()
 			_find_feet()
 		mode = "world"
@@ -3382,4 +3431,7 @@ func main_loop() -> void:
 		if G.party.size() == 1 and G.flags.guardians.is_empty() and not G.flags.has("told_start"):
 			G.flags.told_start = true
 			await say(["KOHAKU sniffs the air.", "The road north starts past the fence. Talk to people for tips."])
+		if not G.flags.has("told_look"):   # a journey begun before you could choose
+			G.flags.told_look = true
+			await say(["New: you can now choose how you look, from your hair to your sash.", "Open the menu and pick Your look, whenever you like."])
 		await world_loop()

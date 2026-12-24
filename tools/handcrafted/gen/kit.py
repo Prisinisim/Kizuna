@@ -43,6 +43,7 @@ def split(V,F,val,f=None):
     if len(i): g=grad(val,VV[i],.001); C[i]=VV[i]+g*sd[i][:,None]*.0012
     return VV,F,C
 class Model:
+    zone=None; only=None   # zone(part,colours): which colour of a person's own look a dot takes; only(part): build just these
     ground=True; top=.42; topd=np.array([-.22,.72,.66])
     def __init__(s,name): s.name=name; s.p=[]; s.r=[]; s.joints=[]; s.info={}
     def add(s,name,f,col,kind,lo,hi,res=100,tris=1500,gloss=.2,emis=0,j=None,ao=True,wind=0,bump=None,aor=.10,uv=None,am=1.0,cuts=()):
@@ -75,9 +76,11 @@ class Model:
                 r=j(V); 
                 for nm,wt in r:   # later entries override where weight>0
                     m=wt>0; J[m,0]=jn.index(nm); J[m,1]=wt[m]
+            if s.zone is not None: J[:,2]=s.zone(p,C)/255.
             O.append((V,N,F,np.c_[C,a],np.stack([g,np.minimum(e/4,1),k,w],1),J,np.tile(np.array(WHITE),(len(V),1)) if uv is None else uv))
         def one(i):
             O.clear()
+            if s.only is not None and not s.only(s.p[i] if i<len(s.p) else s.r[i-len(s.p)]): return None
             if i>=len(s.p): p=s.r[i-len(s.p)]; V,N,F=p['m']; fin(V,N,F,p,p['uv']); return O[0]
             p=s.p[i]
             try: V,N,F=mesh(p['f'],p['lo'],p['hi'],int(p['res']*Q**.5))

@@ -36,6 +36,7 @@ func _ready():
 		var tc = o.get("t", [1, 1, 1])
 		mi.multimesh.set_instance_custom_data(0, Color(tc[0], tc[1], tc[2]))
 		mi.material_override = Look.mat_for(o.m)
+		if o.has("look"): Hero.paint(mi.material_override, Hero.clean(o.look))
 		var p = o.get("p", [0, 0, 0])
 		mi.position = Vector3(p[0], p[1], p[2])
 		mi.rotation_degrees.y = o.get("yaw", 0)

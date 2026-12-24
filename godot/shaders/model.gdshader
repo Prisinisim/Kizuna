@@ -6,6 +6,8 @@ uniform float glowk = 1.0;
 uniform float dscale = 6.0;
 uniform float blink = 0.0;
 uniform vec4 lidc = vec4(0.98, 0.80, 0.68, 1.0);
+uniform vec3 zc[9];         // the player's own colours: skin, hair, clothes, trim, sash, trousers, cord
+uniform vec2 iris_uv = vec2(0.0);
 uniform float dissolve = 0.0;
 uniform bool cut = false;
 uniform float lit = 0.0;   // 1: the picture's alpha says where it glows
@@ -20,6 +22,7 @@ varying vec4 vc;
 varying vec4 rt;
 void vertex() {
 	mt = unpack(CUSTOM0.x); op = VERTEX; on = NORMAL; vc = vec4(s2l(COLOR.rgb), COLOR.a); rt = INSTANCE_CUSTOM;
+	int zn = int(CUSTOM1.x + 0.5) >> 16; if (zn > 0) { vc.rgb *= zc[zn]; if (zn == 8) UV += iris_uv; }
 	if (rig) { vec3 v = VERTEX, n = NORMAL; pose(CUSTOM1.x, v, n); VERTEX = v; NORMAL = n; }
 	if (!rig) VERTEX *= stays(MODEL_MATRIX);
 	if (mt.w > 0.0 && mt.z != 4.0) {

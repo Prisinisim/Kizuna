@@ -122,6 +122,8 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 		if (step !== 'start') mark(0);
 	}
 	// The little world shows once its picture is in, and the spirits join the walk one by one.
+	// If you chose your own look, the game left a picture of you walking.
+	try { const you = localStorage.getItem('kizuna_you'); if (you && /^[\w+\/=]+$/.test(you)) document.querySelector('.w i').style.backgroundImage = 'url(data:image/webp;base64,' + you + ')'; } catch (e) { /* the usual walker */ }
 	const cast = document.querySelectorAll('.w'), ball = el('ball'), lit = function () { st.classList.add('lit'); };
 	if (ball.complete) lit(); else ball.addEventListener('load', lit);
 

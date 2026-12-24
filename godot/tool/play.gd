@@ -78,6 +78,7 @@ func go(area: String, x: int, y: int, f := "down") -> void:
 	m.game.setup_world()
 func started() -> void:
 	m.game.G.flags.intro_done = true
+	m.game.G.flags.told_look = true
 func begin(area: String, x: int, y: int, f := "down") -> void:   # a save past the first night, then Continue
 	m.game.new_game()
 	started()
@@ -206,3 +207,24 @@ func rl() -> void:
 	for n in m.game.world.npcs: if n.get("roam", false): o.append("%s%s" % [n.spirit, "-" if n.hidden else ""])
 	print("print ", m.game.day.NAMES[m.game.day.phase()], " ", o)
 
+
+func calm(i: int, px: float, py: float, hour := 16.0) -> void:   # the calm day from a later part, standing here
+	var g = m.game
+	g.calm.first = i
+	g.skip_calm = false
+	while not g.calm.on: await get_tree().process_frame
+	g.player.x = int(px)
+	g.player.y = int(py)
+	g.calm.put(g.calm.kaito, Vector2(px - 0.9, py + 0.9))
+	g.calm.hour_to = hour
+	g.G.hour = hour
+	if i > 3:
+		g.calm.put(g.calm.lamp, Vector2(px + 1.6, py + 1.2))
+		g.calm.lamp.hidden = false
+	if i > 0: g.fade = 0.0
+func near(x: float, y: float) -> void:   # stand there
+	m.game.player.x = int(x)
+	m.game.player.y = int(y)
+	m.game.player.ox = 0
+	m.game.player.oy = 0
+func face(d: String) -> void: m.game.player.facing = d

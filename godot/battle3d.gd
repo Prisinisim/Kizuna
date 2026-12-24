@@ -306,6 +306,13 @@ func act_title(dt: float, wide: bool) -> void:
 		sit.want_yaw = -0.16
 		sit.snap()
 		sam.position.y = 0.0
+	var making: bool = game.mode == "maker"
+	sit.visible = not making
+	sam.position.x = 0.0 if making else -0.60
+	if making: game.maker.pose(sam, dt)
+	else:
+		sam.want_yaw = 0.10
+		sam.pose = ""
 	sam.animate(dt)
 	sit.animate(dt)
 
@@ -989,6 +996,10 @@ func frame_cam(title: bool, wide: bool, vp: Vector2, _dt: float, forging := fals
 	var near := 0.6
 	var hf := 2.0 * near * tan(deg_to_rad(fov) / 2.0)
 	cam.set_frustum(hf * crop, Vector2(0, hf * (1.0 - crop) / 2.0), near, 60.0)
+	if title and game.mode == "maker":
+		game.maker.frame(cam, sam.position, vp, _dt)
+		pos = cam.position
+		fov = cam.fov
 	Look.g("to_cam", cam.basis.z)
 	Look.g("see", Vector4(0, 0, 0, 0))
 	Look.g("feet", Vector4(0, 0, -99, 0))
