@@ -7,6 +7,10 @@
 <meta name="description" content="Kizuna: Spirits of Komori, a handcrafted spirit samurai RPG by Prisinisim.">
 <meta name="theme-color" content="#1b1720">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kizuna">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
 <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png">
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png">
 <style>
@@ -60,16 +64,23 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 #shot p{margin:0;color:#fff3dc;font-size:15px;text-align:center}
 #shot div{display:flex;gap:12px;flex:none}
 #shot button{padding:12px 24px;font:inherit;font-size:18px;color:#fff8ea;background:#e0452f;border:3px solid #5d3a20;border-radius:16px;box-shadow:0 4px 0 #5d3a20;touch-action:manipulation}
-#shot button.b,#slip button.b{background:#8a6845}
-#slip{position:fixed;inset:0;display:none;align-items:center;justify-content:center;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 12px);background:#2a181099;touch-action:manipulation}
-#slip.on{display:flex}
-#slip form{box-sizing:border-box;width:min(100%,460px);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:11px;margin:0;padding:18px 18px 20px;border-radius:24px;background:#fff6e2;border:3px solid #5d3a20;box-shadow:0 5px 0 #5d3a2066}
-#slip h2{margin:0;font-size:21px}
-#slip p{margin:0;font-weight:500;font-size:15px;line-height:1.35}
-#slip textarea{box-sizing:border-box;width:100%;height:128px;padding:10px 12px;border:2px solid #c9a877;border-radius:14px;background:#fffdf6;color:#4a2f1c;font:500 16px/1.3 ui-monospace,monospace;overflow-wrap:anywhere;resize:none;touch-action:pan-y;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
-#slip div{display:flex;flex-wrap:wrap;gap:10px}
-#slip button{flex:1 1 auto;padding:12px 16px;font:inherit;font-size:17px;color:#fff8ea;background:#e0452f;border:3px solid #5d3a20;border-radius:16px;box-shadow:0 4px 0 #5d3a20;touch-action:manipulation}
-@media(max-height:480px){#slip textarea{height:64px}#slip form{gap:8px;padding:12px 16px 14px}}
+#shot button.b,:is(#slip,#home) button.b{background:#8a6845}
+:is(#slip,#home){position:fixed;inset:0;display:none;align-items:center;justify-content:center;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 12px);background:#2a181099;touch-action:manipulation}
+:is(#slip,#home).on{display:flex}
+:is(#slip,#home) form{box-sizing:border-box;width:min(100%,460px);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:11px;margin:0;padding:18px 18px 20px;border-radius:24px;background:#fff6e2;border:3px solid #5d3a20;box-shadow:0 5px 0 #5d3a2066}
+:is(#slip,#home) h2{margin:0;font-size:21px}
+:is(#slip,#home) p{margin:0;font-weight:500;font-size:15px;line-height:1.35}
+:is(#slip,#home) textarea{box-sizing:border-box;width:100%;height:128px;padding:10px 12px;border:2px solid #c9a877;border-radius:14px;background:#fffdf6;color:#4a2f1c;font:500 16px/1.3 ui-monospace,monospace;overflow-wrap:anywhere;resize:none;touch-action:pan-y;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+:is(#slip,#home) div{display:flex;flex-wrap:wrap;gap:10px}
+:is(#slip,#home) button{flex:1 1 auto;padding:12px 16px;font:inherit;font-size:17px;color:#fff8ea;background:#e0452f;border:3px solid #5d3a20;border-radius:16px;box-shadow:0 4px 0 #5d3a20;touch-action:manipulation}
+#home ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px;counter-reset:n}
+#home li{counter-increment:n;display:flex;align-items:center;gap:11px;font-weight:600;font-size:16px;line-height:1.3}
+#home li::before{content:counter(n);flex:none;width:28px;height:28px;border-radius:50%;background:#e0452f;color:#fff8ea;font-size:16px;line-height:28px;text-align:center}
+#home li svg{flex:none;width:26px;height:26px;margin-left:auto}
+#home header{display:flex;align-items:center;gap:13px}
+#home header img{width:58px;height:58px;border-radius:14px;box-shadow:0 2px 0 #5d3a2055}
+#home p.s{font-size:14px;color:#7a5a3c}
+@media(max-height:480px){:is(#slip,#home) textarea{height:64px}:is(#slip,#home) form{gap:8px;padding:12px 16px 14px}}
 </style>
 <!--SOUND-->
 <script>
@@ -158,6 +169,7 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 <div id="spin"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#fff6e2"/><circle cx="32" cy="32" r="26" fill="none" stroke="#5d3a20" stroke-opacity=".16" stroke-width="6"/><g fill="none" stroke-linecap="round"><path d="M48.7 12.1A26 26 0 1 1 19.0 9.5" stroke="#a3261c" stroke-width="7.5"/><path d="M48.7 12.1A26 26 0 1 1 19.0 9.5" stroke="#ec4b34" stroke-width="5"/><path d="M49.4 12.7A26 26 0 1 1 19.0 9.5" stroke="#ffb199" stroke-width="3.4" stroke-dasharray="1.6 5.2" stroke-linecap="butt"/><g stroke="#a3261c" stroke-width="6"><path transform="rotate(0 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(90 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(180 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(270 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/></g><g stroke="#ec4b34" stroke-width="3.6"><path transform="rotate(0 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(90 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(180 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/><path transform="rotate(270 32 32)" d="M32 32C24.5 26.5 24 15.5 32 15.5S39.5 26.5 32 32"/></g></g><circle cx="32" cy="32" r="3.6" fill="#ffc84a" stroke="#8a5210" stroke-width="1.3"/><circle cx="22.3" cy="7.9" r="5.6" fill="#ffc84a" stroke="#8a5210" stroke-width="1.6"/></svg></div>
 <div id="shot" role="dialog" aria-label="Your photo"><img alt="Your photo"><p></p><div><button type="button">Save</button><button type="button" class="b">Back</button></div></div>
 <div id="slip" role="dialog" aria-modal="true" aria-labelledby="slipt"><form><h2 id="slipt"></h2><p></p><textarea spellcheck="false" autocapitalize="off" autocomplete="off" aria-labelledby="slipt"></textarea><div><button type="button"></button><button type="button" class="b"></button><button type="button" class="b">Back</button></div></form></div>
+<div id="home" role="dialog" aria-modal="true" aria-labelledby="homet"><form><header><img src="index.apple-touch-icon.png" alt=""><h2 id="homet">Kizuna on your home screen</h2></header><p></p><ol></ol><p class="s"></p><div><button type="button">Add it</button><button type="button" class="b">Back</button></div></form></div>
 <div id="status">
 	<div id="rays"></div><div id="sun"></div>
 	<div class="hang" style="left:max(-6vw,calc(50% - 420px));--s:clamp(104px,17vw,190px);--k:.40;width:var(--s);height:17vh"><svg viewBox="0 0 160 84" width="160"><path d="M30 78a22 22 0 0 1 0-44 30 30 0 0 1 56-14 26 26 0 0 1 42 20 19 19 0 0 1 2 38z" fill="#fffdf6" stroke="#e9c9a4" stroke-width="2.5"/><path d="M50 60a13 13 0 1 1 13-13M96 62a11 11 0 1 1 11-11" fill="none" stroke="#f0b48f" stroke-width="3.4" stroke-linecap="round"/></svg></div>
@@ -364,6 +376,7 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 		// ask the browser not to clear the saves when it runs short of room (Firefox would put a question on the screen, so not there)
 		try { if (navigator.storage && navigator.storage.persist && !/firefox/i.test(navigator.userAgent)) navigator.storage.persist().catch(function () {}); } catch (e) { /* as before, then */ }
 		st.classList.add('gone');
+		setTimeout(window.kzBack, 4000);
 		if (REST) window.kzRestGo();
 		setTimeout(function () { if (!over) st.style.display = 'none'; }, 700);
 	};
@@ -435,6 +448,78 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 		s.classList.add('on');
 		if (out) b[0].focus({ preventScroll: true }); else if (!matchMedia('(pointer:coarse)').matches) t.focus();
 	};
+	// The game on a phone's home screen: its own icon, and the whole screen without the browser's bars.
+	// Some browsers can add it themselves when asked. The others get the steps.
+	let asker = null;
+	window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); asker = e; });
+	window.addEventListener('appinstalled', function () { asker = null; });
+	const UA = navigator.userAgent, APPLE = /iPhone|iPad|iPod/.test(UA) || (/Mac/.test(UA) && navigator.maxTouchPoints > 1), DROID = /Android/.test(UA);
+	const homed = function () { return navigator.standalone === true || matchMedia('(display-mode:standalone)').matches || (matchMedia('(display-mode:fullscreen)').matches && !document.fullscreenElement); };
+	window.kzCanHome = function () { let framed = true; try { framed = window.top !== window; } catch (e) { /* framed, then */ } return !framed && !homed() && !!(asker || APPLE || DROID); };
+	window.kzHome = function () {
+		const s = el('home'), q = s.querySelectorAll('p'), l = s.querySelector('ol'), b = s.querySelectorAll('button');
+		const guest = /FBAN|FBAV|Instagram|TikTok|musical_ly|Snapchat|Twitter|Discord|Pinterest|; wv\)/.test(UA) || (APPLE && !/Safari\//.test(UA));
+		const SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="#5d3a20" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 6.500 12 2.700l4 3.800M8.500 10H6v11h12V10h-2.500"/></svg>';
+		const steps = asker ? [] : guest ? ['Open this page in ' + (APPLE ? 'Safari' : 'Chrome') + ' first. This app can\'t add it.', 'Then come back to this screen there.']
+			: APPLE ? ['Tap the Share button.' + (/CriOS|FxiOS|EdgiOS/.test(UA) ? '' : ' On newer iPhones, tap ••• first.') + '|', 'Scroll down and choose Add to Home Screen.', 'Keep Open as Web App on, then tap Add.']
+			: ['Open your browser\'s menu.', 'Choose Add to Home screen, or Install app.'];
+		q[0].textContent = 'It gets its own icon and fills the whole screen, with no browser bars.';
+		l.textContent = '';
+		for (const t of steps) { const li = document.createElement('li'); li.textContent = t.replace('|', ''); if (t.slice(-1) === '|') li.insertAdjacentHTML('beforeend', SHARE); l.appendChild(li); }
+		l.style.display = steps.length ? '' : 'none';
+		q[1].textContent = APPLE ? 'Your journeys don\'t move over by themselves. If you have one here, make a backup code in Options first, then bring it back there.' : 'Your journeys come along.';
+		q[1].style.display = guest ? 'none' : '';
+		b[0].style.display = asker ? '' : 'none';
+		b[1].textContent = asker ? 'Not now' : 'Back';
+		const keys = function (e) { e.stopPropagation(); if (e.type === 'keydown' && e.key === 'Escape') { e.preventDefault(); shut(); } };
+		const shut = function () { s.classList.remove('on'); window.removeEventListener('keydown', keys, true); window.removeEventListener('keyup', keys, true); el('canvas').focus(); };
+		b[0].onclick = function () { const a = asker; asker = null; shut(); if (a) a.prompt(); };
+		b[1].onclick = shut;
+		s.querySelector('form').onsubmit = function (e) { e.preventDefault(); };
+		window.addEventListener('keydown', keys, true); window.addEventListener('keyup', keys, true);
+		s.classList.add('on');
+		b[asker ? 0 : 1].focus({ preventScroll: true });
+	};
+
+	// How many new players come back. It only ever adds one to a day's total: once when a first journey begins,
+	// once if the game is opened again the next day, and once if that happens within a week. No name, no ID.
+	// The day you began is remembered on this device alone. With no address filled in, nothing is sent at all.
+	const COUNT = { url: '@CURL@', key: '@CKEY@' }, NOTE = 'kizuna_visits', OFF = 'kizuna_nocount';
+	const today = function () { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10); };
+	// kept in a cookie as well, because an iPhone hands those to the home screen copy, and one player shouldn't count as two
+	const look = function (k) { let v = null; try { v = localStorage.getItem(k); } catch (e) { /* no storage */ } if (v === null) { const m = new RegExp('(?:^|; )' + k + '=([^;]*)').exec(document.cookie); if (m) v = decodeURIComponent(m[1]); } return v; };
+	const keep = function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* no storage */ } try { document.cookie = k + '=' + encodeURIComponent(v) + '; max-age=31536000; samesite=lax'; } catch (e) { /* no cookies */ } };
+	const mine = function () { try { const o = JSON.parse(look(NOTE)); return o && /^\d{4}-\d\d-\d\d$/.test(o.first) && Array.isArray(o.todo) && Array.isArray(o.done) ? o : null; } catch (e) { return null; } };
+	const quiet = function () { return navigator.globalPrivacyControl === true; };       // the browser's own "don't track me"
+	let busy = false;
+	window.kzCounting = function () { return look(OFF) !== '1' && !quiet(); };
+	window.kzCountSet = function (on) { keep(OFF, on ? '0' : '1'); if (on) window.kzBack(); };
+	async function tell() {
+		const o = mine();
+		if (busy || !o || !COUNT.url || !window.kzCounting()) return;
+		busy = true;
+		for (const what of o.todo.slice()) {
+			try {
+				const r = await plain(COUNT.url + '/rest/v1/rpc/kizuna_visit', { method: 'POST', keepalive: true, credentials: 'omit', referrerPolicy: 'no-referrer', headers: { apikey: COUNT.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ began: o.first, what: what }) });
+				if (!r.ok) break;
+				o.todo.splice(o.todo.indexOf(what), 1); o.done.push(what); keep(NOTE, JSON.stringify(o));
+			} catch (e) { break; }       // no connection: next time
+		}
+		busy = false;
+	}
+	// The game calls this when someone with no journey yet begins one.
+	window.kzBegan = function () { if (mine() || !window.kzCounting()) return; keep(NOTE, JSON.stringify({ first: today(), todo: ['new'], done: [] })); tell(); };
+	window.kzBack = function () {
+		const o = mine();
+		if (!o || busy || !window.kzCounting()) return;
+		const days = Math.round((Date.parse(today()) - Date.parse(o.first)) / 86400000), add = function (w) { if (!o.todo.includes(w) && !o.done.includes(w)) o.todo.push(w); };
+		if (days === 1) add('next');
+		if (days >= 1 && days <= 7) add('week');
+		if (days > 9) o.todo = [];
+		keep(NOTE, JSON.stringify(o));
+		tell();
+	};
+	document.addEventListener('visibilitychange', function () { if (!document.hidden && step === 'play') window.kzBack(); });
 	window.kzFail = function (e) {
 		const why = e && e.message ? e.message : String(e || 'unknown');
 		stop('The game couldn\'t start', 'Try again. If it happens twice, send Prisinisim the small text below.', why);

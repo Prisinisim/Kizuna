@@ -56,6 +56,14 @@ The game data in `godot/data.gd` is made by the scripts in `tools/` (`tools/data
 
 The game saves by itself as you play, and when you pray at a shrine, rest at an onsen, or choose SAVE in the menu. You can keep three journeys side by side. A save lives in the browser it was made in, so OPTIONS can also make a backup code, a line of text that brings a journey back on any device. Music and sound volume are in OPTIONS, on the title screen and in the menu.
 
+## On a phone's home screen
+
+On a phone, the title screen and OPTIONS offer **Add to home screen**. The game then opens from its own icon and fills the screen, with no browser bars. Its name and icons are in `manifest.webmanifest`. On iPhone the home screen copy keeps its own saves, so bring a journey over with a backup code.
+
+## Privacy
+
+Journeys stay on the player's device. If the return counter is switched on, the game adds one to a day's total when someone first plays, and again if they come back the next day or within a week. It sends no name, no ID and nothing about the player or their device. Players can switch it off in OPTIONS, under Privacy, and browsers that ask sites not to track are left out. How to switch it on and read it: `tools/counter/README.md`.
+
 ## Credits
 
 Game design, art, music and code: Prisinisim

@@ -2164,6 +2164,9 @@ func draw_title_menu(m: Dictionary) -> void:
 		if n == 2 and i == 0: style = "red"
 		pill("mb%d" % i, style, r, row.t, row.i, 20, pick.bind(m, i), i == m.cur and not touch)
 		hover_pick(m, i, "mb%d" % i)
+	if game.TITLE.get("home", false) and touch:
+		var hw := 196.0
+		pill("home", "panel_s", Rect2(W / 2.0 - hw / 2.0 if not wide else W - hw - 14.0, top + 8.0, hw, 38), "Add to home screen", "star", 15, game.add_home)
 	A = 1.0
 
 

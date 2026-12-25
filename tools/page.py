@@ -17,5 +17,9 @@ head=re.search(r'^html/head_include="(.*?)"\nhtml',open(p('godot','export_preset
 s=s.replace('<!--SOUND-->',[x for x in re.findall(r'<script>.*?</script>',head,re.S) if 'audioSession' in x][0])
 for k,v in {'@M@':mark(b''.join(read('music',f) for f in sorted(os.listdir(p('music')))),8),'@WASM@':str(len(read('index.wasm'))),
     '@PCK@':str(len(read('index.pck'))),'@V@':mark(read('index.pck'),10),'@REST@':str(len(read('rest.pck'))),'@RV@':mark(read('rest.pck'),10)}.items(): s=s.replace(k,v)
+# the return counter: with no address in tools/counter/address.txt the game sends nothing
+a=p('tools','counter','address.txt'); c=(open(a).read().split() if os.path.exists(a) else [])+['','']
+s=s.replace('@CURL@',c[0]).replace('@CKEY@',c[1])
+shutil.copy(p('tools','handcrafted','manifest.webmanifest'),p('manifest.webmanifest'))
 open(p('index.html'),'w').write(s)
 print('index.html is ready')

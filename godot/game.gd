@@ -2117,17 +2117,22 @@ func options_menu() -> void:
 	var m := {"kind": "options", "title": "Options", "items": [], "rows": [], "cols": 1, "cur": 0, "pick": -1, "step": 0, "set": -1,
 		"cancel": true, "mon": false, "note": "", "scroll": 0.0, "born": frame, "look": -1}
 	menus.append(m)
+	var can_home := home_offered()
 	while true:
 		m.rows = [{"t": "Music", "i": "note", "c": "blue", "v": music_level}, {"t": "Sound", "i": "sound", "c": "gold", "v": sound_level},
 			{"t": "Text speed", "i": "talk", "c": "red", "right": "Fast" if fast_text else "Normal"},
 			{"t": "Picture", "i": "flame", "c": "wind", "right": ["Smooth", "Balanced", "Best"][ui.quality]},
-			{"t": "Backup code", "i": "book", "c": "gold", "right": ">"}, {"t": "Done", "i": "check", "c": "sky"}]
+			{"t": "Backup code", "i": "book", "c": "gold", "right": ">"}]
+		if can_home: m.rows.append({"t": "Home screen", "i": "star", "c": "red", "right": ">"})
+		if OS.has_feature("web") or OS.has_environment("KZ_WEB"): m.rows.append({"t": "Privacy", "i": "shield", "c": "sky", "right": ">"})
+		m.rows.append({"t": "Done", "i": "check", "c": "sky"})
+		var end: int = m.rows.size() - 1
 		m.items = m.rows
 		await tick
 		var before: int = m.cur
 		if is_pressed("up") and m.cur > 0:
 			m.cur -= 1
-		if is_pressed("down") and m.cur < 5:
+		if is_pressed("down") and m.cur < end:
 			m.cur += 1
 		if m.cur != before:
 			sfx("blip")
@@ -2137,7 +2142,7 @@ func options_menu() -> void:
 			step = -1
 		elif is_pressed("right"):
 			step = 1
-		elif is_pressed("a") and m.cur < 5:
+		elif is_pressed("a") and m.cur < end:
 			step = 1
 			tap = true
 		if m.pick >= 0:
@@ -2150,15 +2155,18 @@ func options_menu() -> void:
 				snd.set_levels(music_level, sound_level)
 				sfx("blip")
 				_save_settings()
-			elif m.cur == 5:
+			elif m.cur == end:
 				sfx("select")
 				break
 			else:
 				step = 1
 				tap = true
-		if tap and m.cur == 4:
+		if tap and m.cur >= 4:
 			sfx("select")
-			await saves.menu()
+			match m.rows[m.cur].t:
+				"Backup code": await saves.menu()
+				"Home screen": add_home()
+				"Privacy": await privacy_menu()
 			m.born = frame
 			continue
 		if step != 0 and m.cur < 4:
@@ -2173,10 +2181,40 @@ func options_menu() -> void:
 			snd.set_levels(music_level, sound_level)
 			sfx("blip")
 			_save_settings()
-		if is_pressed("b") or (is_pressed("a") and m.cur == 5):
+		if is_pressed("b") or (is_pressed("a") and m.cur == end):
 			sfx("select")
 			break
 	menus.erase(m)
+
+
+# On a phone's browser the page can put the game on the home screen, or say how.
+func home_offered() -> bool:
+	if OS.has_environment("KZ_WEB"): return true      # for looking at it on a desk
+	return OS.has_feature("web") and bool(JavaScriptBridge.eval("typeof window.kzCanHome === 'function' && window.kzCanHome()", true))
+
+
+func add_home() -> void:
+	ui.main._page("kzHome")
+
+
+# What the game sends, in plain words, and the switch for it.
+func privacy_menu() -> void:
+	var cur := 0
+	while true:
+		var on: bool = OS.has_feature("web") and bool(JavaScriptBridge.eval("typeof window.kzCounting === 'function' && window.kzCounting()", true))
+		var c: int = await choose(["Count", "Note"], {"kind": "list", "title": "Privacy", "start": cur, "rows": [
+			{"t": "Count my visits", "sub": "Adds one to a daily total. No name and no ID.", "i": "paw", "c": "red", "right": "On" if on else "Off"},
+			{"t": "What the game sends", "sub": "And what stays on this device.", "i": "book", "c": "gold"}]})
+		card = null
+		if c < 0: return
+		cur = c
+		if c == 0: ui.main._page("kzCountSet", "false" if on else "true")
+		else:
+			await say(["Your journeys stay on this device. They are never sent anywhere.",
+				"With counting on, the game adds one to a day's total when you first play, and again if you come back the next day or within a week.",
+				"That tells Prisinisim how many new players return. It holds no name, no ID and nothing about you or your device.",
+				"The totals are kept with a service called Supabase. Like any website, it sees the internet address you connect from.",
+				"Switch counting off and nothing is sent at all."])
 
 
 # ------------------------------------------------------------------ the spirit onsen
@@ -3320,6 +3358,7 @@ func title_screen() -> String:
 		if has_save():
 			rows.push_front({"t": "Continue", "i": "paw", "c": "red"})
 		TITLE.items = rows
+		TITLE.home = home_offered()
 		var c := await choose(rows, {"kind": "title", "rows": rows, "cancel": false})
 		var pick: String = rows[c].t
 		if pick == "Options":
@@ -3429,6 +3468,7 @@ func main_loop() -> void:
 	while true:
 		var choice := await title_screen()
 		if not (choice == "CONTINUE" and load_game()):
+			if not has_save(): ui.main._page("kzBegan")
 			new_game()
 			_wear(Hero.first())
 			await maker.open(true)
