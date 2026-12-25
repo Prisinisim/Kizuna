@@ -3,7 +3,7 @@ import skia, numpy as np, os
 from kit import AT, HERE
 CW,CH=256,192
 S=skia.Surface(*AT); c=S.getCanvas(); c.clear(0xffffffff)
-CELL={}
+CELL={}; SW={}
 def hx(h,a=1.): h=h.lstrip('#'); return skia.Color(int(h[0:2],16),int(h[2:4],16),int(h[4:6],16),int(255*a))
 def mix(a,b,t): A=[int(a.lstrip('#')[i:i+2],16) for i in(0,2,4)]; B=[int(b.lstrip('#')[i:i+2],16) for i in(0,2,4)]; return '#%02x%02x%02x'%tuple(int(x+(y-x)*t) for x,y in zip(A,B))
 def P(col,a=1.,w=None,blur=0,sh=None):
@@ -19,7 +19,7 @@ def cell(name):
     CELL[name]=(x+2,y+2,CW-4,CH-4); c.save(); c.clipRect(skia.Rect.MakeXYWH(x,y,CW,CH)); c.translate(x+CW/2,y+CH/2); return CELL[name]
 def eye(name,iris='#3f6fd0',dark=None,light=None,pupil='round',r=(62,74),off=(0,2),scl='#f3f1f4',scl2='#aeb2cc',glow=False,pr=.42):
     """a painted eye: sclera, iris with depth, lid shadow and two catchlights"""
-    cell(name); dark=dark or mix(iris,'#0b0a1c',.72); light=light or mix(iris,'#ffc27a',.60); rx,ry=r; ox,oy=off
+    cell(name); dark=dark or mix(iris,'#0b0a1c',.72); light=light or mix(iris,'#ffc27a',.60); rx,ry=r; ox,oy=off; SW[len(CELL)]=(iris,dark,light,'#%02x%02x%02x'%(int(rx*2),int(ry*2),dict(round=0,slit=80,oval=160)[pupil]))
     c.drawRect(skia.Rect(-128,-96,128,96),P(None,sh=skia.GradientShader.MakeLinear([skia.Point(0,-96),skia.Point(0,70)],[hx(scl2),hx(scl)],[0,.72])))
     for m in(-1,1): c.drawOval(skia.Rect(m*118-46,-70,m*118+46,80),P('#d98f8f',.35,blur=16))
     c.drawOval(skia.Rect(ox-rx-5,oy-ry-5,ox+rx+5,oy+ry+5),P(dark,.55,blur=5))
@@ -39,7 +39,7 @@ def eye(name,iris='#3f6fd0',dark=None,light=None,pupil='round',r=(62,74),off=(0,
     c.restore(); return CELL[name]
 def bead(name,col='#1a1220',glow='#ffffff'):
     """round black bead eye"""
-    cell(name); c.drawRect(skia.Rect(-128,-96,128,96),P(None,sh=skia.GradientShader.MakeLinear([skia.Point(0,-96),skia.Point(0,96)],[hx('#05040a'),hx(mix(col,'#ffffff',.25))])))
+    cell(name); SW[len(CELL)]=('#2a2233','#05040a','#5a5066','#ffff00'); c.drawRect(skia.Rect(-128,-96,128,96),P(None,sh=skia.GradientShader.MakeLinear([skia.Point(0,-96),skia.Point(0,96)],[hx('#05040a'),hx(mix(col,'#ffffff',.25))])))
     c.drawOval(skia.Rect(-50,-62,-2,-14),P('#ffffff')); c.drawOval(skia.Rect(22,22,44,44),P('#ffffff',.8)); c.restore(); return CELL[name]
 def crest(name,fg,bg):
     cell(name); c.drawRect(skia.Rect(-128,-96,128,96),P(bg)); c.scale(.17,.17); c.drawCircle(0,0,430,P(fg,w=46))
@@ -61,6 +61,9 @@ for q in([(-44,-88),(-72,-56),(-42,-50)],[(-24,-68),(-70,-14),(-20,-20)],[(-32,-
     pa=skia.Path(); pa.moveTo(*q[0]); [pa.lineTo(*z) for z in q[1:]]; k=P('#2a1c1c',w=13); k.setStrokeJoin(skia.Paint.kRound_Join); c.drawPath(pa,k)
 c.restore(); c.restore()
 eye('ash','#66707e',r=(76,78),scl='#fffaf4',scl2='#c9bfc6'); eye('night','#3a3448',light='#8a7aa8',r=(76,78),scl='#fffaf4',scl2='#c9bfc6')
+# what the model shader needs to draw each eye itself, sharp at any size: iris, dark, light, then its width, height and pupil
+for i,q in SW.items():
+    for k,h in enumerate(q): c.drawRect(skia.Rect.MakeXYWH(i%8*256+k*64,768+i//8*64,64,64),P(h))
 def out(p): S.makeImageSnapshot().save(p)
 if __name__=='__main__':
     d=os.path.join(HERE,'../proj/art'); os.makedirs(d,exist_ok=True); out(d+'/atlas.png'); print(CELL)

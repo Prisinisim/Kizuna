@@ -7,6 +7,7 @@ var m
 var g
 var ui
 var style := "touch"
+var raw := -1987654321
 var out := ""
 var every := 0
 var n := 0
@@ -76,13 +77,14 @@ func kd(b: String, on: bool) -> void:
 func press(p: Vector2) -> void:   # window dots
 	if style == "touch":
 		var e := InputEventScreenTouch.new()
-		e.index = 0
+		raw -= 7919   # as an iPhone numbers fingers
+		e.index = raw
 		e.position = p
 		e.pressed = true
 		Input.parse_input_event(e)
 		await fr(2)
 		e = InputEventScreenTouch.new()
-		e.index = 0
+		e.index = raw
 		e.position = p
 		e.pressed = false
 		Input.parse_input_event(e)

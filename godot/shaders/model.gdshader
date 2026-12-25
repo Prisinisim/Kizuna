@@ -39,11 +39,35 @@ float scales(vec2 p) {
 	for (int i = 0; i < 3; i++) { float r = floor(p.x) + 1.0 - float(i), o = 0.5 * mod(r, 2.0); vec2 c = vec2(r - 0.1, floor(p.y - o) + 0.5 + o), d = (p - c) / vec2(1.12, 0.60); float l = dot(d, d); if (l < 1.0) return sqrt(1.0 - l); }
 	return 0.0;
 }
+// An eye, drawn here and not read from the picture, so its edges stay as fine as the screen allows. The picture
+// gives the white of the eye and, in its last rows, each eye's colours and shape. q: across the iris, -1 to 1
+vec4 iris_ink(float i, float s) { return textureLod(atlas, vec2((mod(i, 8.0) * 256.0 + s * 64.0 + 32.0) / 2048.0, (800.0 + floor(i / 8.0) * 64.0) / 1024.0), 0.0); }
+float dot_at(vec2 q, vec2 c, vec2 r, float aa) { r = max(r, vec2(aa * 0.9)); float e = aa / min(r.x, r.y); return 1.0 - smoothstep(1.0 - e, 1.0 + e, length((q - c) / r)); }
+vec3 bright_eye(vec2 uv, vec2 fw, vec3 white, out float shine) {
+	vec2 g = uv * vec2(8.0, 16.0 / 3.0), ce = floor(g); float i = ce.x + ce.y * 8.0; shine = 0.0;
+	vec4 sh = iris_ink(i, 3.0); if (sh.b > 0.9) return white;   // a crest, not an eye
+	vec2 rr = sh.rg * 127.5, q = (g - ce - 0.5) * vec2(256.0, 192.0) / rr; float aa = 0.62 * max(fw.x * 2048.0 / rr.x, fw.y * 1024.0 / rr.y), r = length(q);
+	vec3 mid = iris_ink(i, 0.0).rgb, dark = iris_ink(i, 1.0).rgb, light = iris_ink(i, 2.0).rgb;
+	vec3 b = mix(dark, mid, smoothstep(-0.85, 0.05, q.y)); b = mix(b, light, smoothstep(-0.05, 0.95, q.y) * 0.62);
+	float an = atan(q.y, q.x); b *= 1.0 + (sin(an * 37.0) + sin(an * 61.0 + 2.0)) * 0.055 * smoothstep(0.36, 0.55, r) * smoothstep(1.0, 0.8, r) * clamp(1.2 - aa * 14.0, 0.0, 1.0);
+	b += light * 0.42 * smoothstep(1.0, 0.0, length((q - vec2(0.0, 0.60)) / vec2(0.78, 0.46)));   // light gathers low in the iris
+	b = mix(b, dark * 0.50, smoothstep(0.74, 0.98, r) * 0.92);
+	vec2 pr = (sh.b < 0.2) ? vec2(0.41) : ((sh.b < 0.45) ? vec2(0.20, 0.86) : vec2(0.46, 0.62));
+	b = mix(b, dark * 0.16, dot_at(q, vec2(0.0), pr, aa)); b *= mix(0.58, 1.0, smoothstep(-0.98, -0.30, q.y));
+	float ir = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, r);
+	float tw = 0.012 * sin(TIME * 2.1);   // wet light is never quite still
+	shine = max(dot_at(q, vec2(-0.31, -0.38), vec2(0.30, 0.29), aa), 0.88 * dot_at(q, vec2(0.40 + tw, 0.46), vec2(0.150, 0.125), aa));
+	shine = max(shine, 0.70 * dot_at(q, vec2(0.33, -0.50 - tw), vec2(0.075, 0.065), aa));
+	b += mix(light, vec3(0.75, 0.88, 1.0), 0.45) * (0.17 * smoothstep(-0.10, -0.75, q.y) * smoothstep(0.98, 0.70, r));   // the sky, faint in the upper half
+	b += light * 0.30 * smoothstep(0.09, 0.02, abs(r - 0.84)) * smoothstep(0.45, 0.95, q.y);   // and a thin lit rim below
+	return mix(white, b, ir);
+}
 void fragment() {
 	if (cut && see_cut(wp, FRAGCOORD.xy)) discard;
 	int k = int(mt.z + 0.5);
 	vec3 N = normalize(wn), V = normalize(CAMERA_POSITION_WORLD - wp);
-	vec4 at = texture(atlas, UV);
+	vec4 at = texture(atlas, UV); vec2 uw = vec2(length(vec2(dFdx(UV.x), dFdy(UV.x))), length(vec2(dFdx(UV.y), dFdy(UV.y)))); float shine = 0.0;
+	if (k == 12) at.rgb = bright_eye(UV, uw, at.rgb, shine);
 	if (k == 13 && UV.x > 5.0) {
 		at = vec4(1.0); float h = scales(UV), fw = smoothstep(0.75, 0.25, max(fwidth(UV.x), fwidth(UV.y))); vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX);
 		vec3 n0 = normalize(cross(dx, dy)); vec3 g = cross(dy, n0) * dFdx(h) + cross(n0, dx) * dFdy(h); float dt = max(abs(dot(dx, cross(dy, n0))), 1e-7);
@@ -98,9 +122,9 @@ void fragment() {
 	// cloth, skin and fur hold a soft edge of light
 	float rk = (k == 12) ? 0.0 : ((k == 3) ? 0.42 : ((k == 4) ? 0.8 : ((k == 1) ? 0.62 : 0.26)));
 	c += (sky_col * 0.8 + sun_col * 0.40 * lsh * (0.4 + 0.6 * smoothstep(-0.4, 0.5, nl))) * fr * rk * up * ao * ((k == 4 || k == 3 || k == 1) ? mix(vec3(1.0), a * 2.0, 0.6) : vec3(1.0));
-	if (k == 12) {   // eyes: painted depth and catchlights, lit but never dark; the lid slides down for a blink
-		c = a * (0.50 + 0.42 * clamp(L, 0.0, 1.3));
-		if (blink > 0.0) { float cv = fract(UV.y * 5.3333333), ld = mix(-0.05, 0.86, blink); vec3 lc = s2l(lidc.rgb) * clamp(L, 0.0, 1.4) * 0.92; c = mix(c, lc, step(cv, ld)); c = mix(c, vec3(0.05, 0.02, 0.02), smoothstep(0.10, 0.05, abs(cv - ld))); }
+	if (k == 12) {   // eyes: lit but never dark, with wet lights on top; the lid slides down for a blink
+		c = a * (0.56 + 0.44 * clamp(L, 0.0, 1.3)); c = mix(c, vec3(1.0, 0.99, 0.96) * (0.92 + 0.25 * clamp(L, 0.0, 1.2)), shine);
+		if (blink > 0.0) { float cv = fract(UV.y * 5.3333333), ld = mix(-0.05, 0.86, blink); vec3 lc = s2l(lidc.rgb) * clamp(L, 0.0, 1.4) * 0.92; c = mix(c, lc, smoothstep(-0.7, 0.7, (ld - cv) / max(uw.y * 5.3333, 1e-4))); c = mix(c, vec3(0.05, 0.02, 0.02), smoothstep(0.10, 0.05, abs(cv - ld))); }
 	}
 	c += a * mt.y * 4.0 * mix(1.0, at.a, lit);
 	if (glowk > 1.0 && mt.y > 0.015) { float lk = clamp(glowk - 1.0, 0.0, 1.0); c = mix(c, a * vec3(1.30, 0.70, 0.24) * (0.92 + 0.08 * sin(TIME * 1.7 + wp.x * 2.0 + wp.z)) * (0.80 + 0.35 * abs(N.z)) + mt.y * vec3(1.2, 0.7, 0.3), lk * 0.92); }

@@ -194,7 +194,7 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 // Loading screen. Counts real bytes, picks a dropped download up where it stopped,
 // keeps moving while the engine starts, and says what went wrong if it can't.
 (function () {
-	const SIZE = { 'index.wasm': 35376909, 'index.pck': 17751680 }, VERSION = '934e01545c', REST = 18143360, REST_V = 'acd9c700c0', ALL = SIZE['index.wasm'] + SIZE['index.pck'];
+	const SIZE = { 'index.wasm': 35376909, 'index.pck': 17743808 }, VERSION = 'a6a6fa35b1', REST = 18143360, REST_V = 'acd9c700c0', ALL = SIZE['index.wasm'] + SIZE['index.pck'];
 	const el = function (id) { return document.getElementById(id); }, box = el('box'), st = el('status');
 	const got = { 'index.wasm': 0, 'index.pck': 0 }, plain = window.fetch.bind(window);
 	let step = 'download', over = false, shown = 0, moved = Date.now(), began = Date.now(), problem = '';
@@ -536,7 +536,7 @@ body{color:#4a2f1c;background:#1b1720;overflow:hidden;touch-action:none;-webkit-
 	if (typeof Engine === 'undefined') { window.kzFail('index.js did not load'); return; }
 	const missing = Engine.getMissingFeatures({ threads: false });
 	if (missing.length) { window.kzFail('This browser is missing ' + missing.join(', ')); return; }
-	const engine = new Engine({ args: window.kzArgs, canvasResizePolicy: 2, executable: 'index', experimentalVK: false, fileSizes: { 'index.pck': 17751680, 'index.wasm': 35376909 }, focusCanvas: true, gdextensionLibs: [] });
+	const engine = new Engine({ args: window.kzArgs, canvasResizePolicy: 2, executable: 'index', experimentalVK: false, fileSizes: { 'index.pck': 17743808, 'index.wasm': 35376909 }, focusCanvas: true, gdextensionLibs: [] });
 	window.kzEngine = engine;
 	engine.startGame().then(function () { setTimeout(window.kzReady, 15000); }, window.kzFail);
 }());

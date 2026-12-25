@@ -17,7 +17,7 @@ const KEYMAP = {
 	KEY_TAB: "select", KEY_B: "bag", KEY_I: "bag", KEY_M: "map", KEY_F: "mask", KEY_T: "rest", KEY_P: "photo",
 	KEY_1: "k1", KEY_2: "k2", KEY_3: "k3", KEY_4: "k4", KEY_5: "k5", KEY_6: "k6",
 }
-const PIXELS := [650000.0, 1120000.0, 2600000.0]   # the most 3D dots drawn at each picture setting
+const PIXELS := [650000.0, 1500000.0, 2800000.0]   # the most 3D dots drawn at each picture setting
 
 var game: Node
 var start_is := {}
@@ -36,6 +36,11 @@ var scale3 := 1.0         # 3D dots per window dot
 var ease_off := 1.0       # drops when the device can't keep up
 var slow := 0.0
 var count := 0
+var fair := 0             # the last looks at the speed that were too slow, one after another
+var tried: Array[float] = []   # how long a frame took before each time the picture was made smaller
+var no_help := 0.0        # a smaller picture didn't help: the device itself holds the speed here
+var fingers := {}         # the number a phone gives a finger -> 0, 1, 2
+var last_touch := -99999
 var mirror               # takes pictures of you: see mirror.gd
 var still := false       # the world waits while it does
 var settle := 60          # frames to ignore after something was built
@@ -212,6 +217,9 @@ func apply_quality() -> void:
 	var q: int = ui.quality
 	Look.g("fine", float(q))
 	ease_off = 1.0
+	tried.clear()
+	no_help = 0.0
+	fair = 0
 	settle = 60
 	stage.msaa_3d = Viewport.MSAA_2X if q == 0 else Viewport.MSAA_4X
 	if w3d.quality != q:
@@ -259,6 +267,7 @@ func _process(delta: float) -> void:
 	if showing == "arena" and game.B != null and not ui.wide and ui.bars.get("bsheet", 0.0) > 0.995:
 		crop = clampf((ui.battle_sheet().position.y + 34.0) / ui.H, 0.3, 1.0)
 	var most: float = PIXELS[ui.quality] * ease_off * (0.6 if lite else 1.0)
+	if game.maker.on and ui.quality > 0: most = maxf(most, 2.6e6 * ease_off)   # one face, close up, and little else to draw
 	if sharp: most = maxf(most, 4.4e6)
 	scale3 = minf(1.0, sqrt(most / (win.x * win.y)))
 	var size := Vector2i(maxi(int(win.x * scale3), 2), maxi(int(win.y * scale3 * crop), 2))
@@ -364,14 +373,30 @@ func _keep_up(delta: float) -> void:
 		slow = 0.0
 		count = 0
 		return
-	slow += delta
+	slow += minf(delta, 0.07)   # one long hitch says nothing about the picture
 	count += 1
 	if count < 45: return
 	var avg := slow / count
 	slow = 0.0
 	count = 0
-	if avg < 1.0 / 44.0: return
-	if ease_off > 0.42:
+	if avg < 1.0 / 44.0:
+		fair = 0
+		return
+	# some phones hold every page to 30 pictures a second to save the battery. a smaller, blurrier picture
+	# doesn't make those any faster, so if two steps down bring nothing, give the sharp one back
+	if no_help > 0.0:
+		if avg < no_help * 1.2: return
+		no_help = 0.0
+	fair += 1
+	if fair < 2: return
+	fair = 0
+	if tried.size() >= 2 and avg > tried[0] * 0.92:
+		no_help = avg
+		ease_off = 1.0
+		tried.clear()
+		settle = 20
+	elif ease_off > 0.42:
+		tried.append(avg)
 		ease_off *= 0.8 if avg < 1.0 / 28.0 else 0.62
 		settle = 20
 	elif game.picture == -1 and ui.quality > 0:
@@ -380,15 +405,35 @@ func _keep_up(delta: float) -> void:
 
 
 # ------------------------------------------------------------------ keys, mouse and fingers
+# iPhones number each finger with any whole number they like, below zero too, and never use one again.
+# The rest of the game wants 0, 1, 2 (and keeps -1 for the mouse), so each finger gets the first free number
+# when it lands. Gives -1 for a finger that was never seen to land.
+func finger(raw: int, lands: bool) -> int:
+	if fingers.has(raw): return fingers[raw]
+	if not lands: return -1
+	var n := 0
+	while n in fingers.values(): n += 1
+	fingers[raw] = n
+	return n
+
+
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		ui.touch = true
+		last_touch = Time.get_ticks_msec()
+		var f := finger(e.index, e.pressed)
 		if e.pressed:
-			ui.point_down(e.index, e.position)
-			if ui.ptr.get(e.index, {}).get("kind", "") == "btn": Input.vibrate_handheld(10)
-		else: ui.point_up(e.index, e.position)
+			ui.point_down(f, e.position)
+			if ui.ptr.get(f, {}).get("kind", "") == "btn": Input.vibrate_handheld(10)
+		elif f >= 0:
+			ui.point_up(f, e.position)
+			fingers.erase(e.index)
 	elif e is InputEventScreenDrag:
-		ui.point_move(e.index, e.position)
+		last_touch = Time.get_ticks_msec()
+		var f := finger(e.index, false)
+		if f >= 0: ui.point_move(f, e.position)
+	elif e is InputEventMouse and (e.device == -1 or Time.get_ticks_msec() - last_touch < 900):
+		pass   # a phone sends a make-believe mouse after a tap. it isn't one
 	elif e is InputEventMouseButton:
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			ui.touch = false
@@ -416,4 +461,6 @@ func _input(e: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and ui and game: ui.let_go()
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and ui and game:
+		ui.let_go()
+		fingers.clear()
